@@ -1,10 +1,10 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
-import { bacaRka } from './baca.mjs';
-import { buatWorkbook, namaFile } from './excel.mjs';
+import { bacaRka } from './baca.mjs?v=2';
+import { buatWorkbook, namaFile } from './excel.mjs?v=2';
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.mjs', import.meta.url).href;
 const $ = (id) => document.getElementById(id);
-const rp = (n) => (n < 0 ? '-' : '') + 'Rp ' + Math.abs(n).toLocaleString('id-ID', { maximumFractionDigits: 2 });
+const rp = (n) => (n < 0 ? '-' : '') + 'Rp ' + Math.abs(n).toLocaleString('id-ID', { minimumFractionDigits: Math.abs(n - Math.round(n)) < 0.005 ? 0 : 2, maximumFractionDigits: 2 });
 const el = (tag, kelas, teks) => { const e = document.createElement(tag); if (kelas) e.className = kelas; if (teks !== undefined) e.textContent = teks; return e; };
 const siap = [];
 
@@ -22,16 +22,21 @@ function namaUnik(nama) {
 
 function tampilkan(kartu, rka, hasil) {
   kartu.replaceChildren();
-  kartu.append(el('h2', '', rka.sub || hasil.asal), el('p', 'asal', hasil.asal));
+  kartu.append(el('h2', '', rka.sub || hasil.asal), el('p', 'asal', (rka.perubahan ? 'RKA perubahan (sebelum dan sesudah)' : 'RKA murni') + ' - ' + hasil.asal));
   const cocok = !rka.beda.length && !rka.bedaTotal;
   kartu.append(el('p', 'status ' + (cocok ? 'baik' : 'buruk'), cocok
     ? `Semua ${rka.rincian.length} baris sama dengan PDF.`
     : `${rka.beda.length || 1} jumlah berbeda dari PDF. Periksa kolom Selisih di sheet Banding PDF sebelum dipakai.`));
   const dl = el('dl');
   const baris = (k, v) => { const d = el('div'); d.append(el('dt', '', k), el('dd', '', v)); dl.append(d); };
-  baris('Total rincian', rp(rka.totalHitung));
+  const total = rka.totalHitung[rka.totalHitung.length - 1];
+  if (rka.perubahan) {
+    const u = total - rka.totalHitung[0];
+    baris('Total sebelum', rp(rka.totalHitung[0])); baris('Total sesudah', rp(total));
+    baris(u < 0 ? 'Berkurang' : 'Bertambah', rp(Math.abs(u)));
+  } else baris('Total rincian', rp(total));
   if (rka.pagu !== null) {
-    const s = rka.totalHitung - rka.pagu;
+    const s = total - rka.pagu;
     baris('Pagu ' + rka.tahun, rp(rka.pagu));
     baris('Total dibanding pagu', Math.abs(s) < 1 ? 'Sama' : (s > 0 ? 'Lebih ' : 'Kurang ') + rp(Math.abs(s)));
   }
