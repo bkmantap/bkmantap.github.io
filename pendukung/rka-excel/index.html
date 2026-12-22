@@ -56,13 +56,13 @@ dd{margin:0;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums}
     <h1>Rubah RKA SIPD PDF ke Excel</h1>
     <p class="sub">Volume, harga, dan PPN bisa diubah di Excel; subtotal dan total ikut menghitung.</p>
     <label class="zona" id="zona"><input type="file" id="file" accept="application/pdf,.pdf" multiple aria-describedby="ket"><b>Pilih PDF RKA</b>atau seret ke sini. Bisa beberapa file sekaligus.</label>
-    <p class="ket" id="ket">Pakai PDF RKA Rincian Belanja yang dicetak langsung dari SIPD, bukan hasil scan. File diproses di perangkat Anda dan tidak dikirim ke mana pun.</p>
+    <p class="ket" id="ket">Pakai PDF RKA Rincian Belanja yang dicetak langsung dari SIPD, bukan hasil scan. Bisa RKA murni maupun P‑APBD dengan kolom sebelum dan sesudah. File diproses di perangkat Anda dan tidak dikirim ke mana pun.</p>
     <noscript><p class="status buruk">Aktifkan JavaScript di browser untuk memakai halaman ini.</p></noscript>
     <div id="hasil" aria-live="polite"></div>
     <button type="button" class="btn" id="semua" hidden>Unduh semua Excel</button>
   </main>
 </div>
 <script src="vendor/exceljs.min.js"></script>
-<script type="module" src="app.mjs"></script>
+<script type="module" src="app.mjs?v=2"></script>
 </body>
 </html>
