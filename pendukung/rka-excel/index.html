@@ -26,6 +26,13 @@ h1,h2{font-family:'Archivo','Segoe UI',system-ui,sans-serif;color:var(--text);li
 h1{font-size:30px}h2{font-size:18px}
 h3{font-size:15px;margin:0;color:var(--text)}
 .sub{margin:8px 0 20px}
+.versi{border:0;padding:0;margin:0 0 16px;display:flex;flex-wrap:wrap;gap:8px}
+.versi legend{font-weight:700;color:var(--text);padding:0;margin-bottom:6px}
+.versi label{position:relative;cursor:pointer}
+.versi input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.versi span{display:flex;align-items:center;gap:4px;min-height:44px;padding:8px 18px;border:1px solid var(--border-hover);border-radius:12px;background:var(--surface);font-weight:600}
+.versi input:checked+span{background:var(--primary);border-color:var(--primary);color:#fff}
+.versi input:focus-visible+span{outline:3px solid var(--accent);outline-offset:2px}
 .zona{position:relative;display:block;text-align:center;padding:36px 20px;border:2px dashed var(--border-hover);border-radius:16px;background:var(--surface);cursor:pointer}
 .zona:hover,.zona.aktif{border-color:var(--primary);background:var(--primary-soft)}
 .zona:focus-within{outline:3px solid var(--primary);outline-offset:3px}
@@ -55,14 +62,20 @@ dd{margin:0;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums}
   <main>
     <h1>Rubah RKA SIPD PDF ke Excel</h1>
     <p class="sub">Volume, harga, dan PPN bisa diubah di Excel; subtotal dan total ikut menghitung. Sudah termasuk rencana anggaran kas per bulan dan triwulan.</p>
+    <fieldset class="versi">
+      <legend>Versi SIPD</legend>
+      <label><input type="radio" name="versi" value="0" checked><span>Otomatis</span></label>
+      <label><input type="radio" name="versi" value="1"><span>Versi 1</span></label>
+      <label><input type="radio" name="versi" value="2"><span>Versi 2 <small>(baru)</small></span></label>
+    </fieldset>
     <label class="zona" id="zona"><input type="file" id="file" accept="application/pdf,.pdf" multiple aria-describedby="ket"><b>Pilih PDF RKA</b>atau seret ke sini. Bisa beberapa file sekaligus.</label>
-    <p class="ket" id="ket">Pakai PDF RKA Rincian Belanja yang dicetak langsung dari SIPD, bukan hasil scan. Bisa RKA murni maupun P‑APBD dengan kolom sebelum dan sesudah. File diproses di perangkat Anda dan tidak dikirim ke mana pun.</p>
+    <p class="ket" id="ket">Pakai PDF RKA Rincian Belanja yang dicetak langsung dari SIPD, bukan hasil scan. Versi 1 bisa APBD dan P‑APBD, versi 2 baru APBD. Pilihan Otomatis mengenali versinya sendiri. File diproses di perangkat Anda dan tidak dikirim ke mana pun.</p>
     <noscript><p class="status buruk">Aktifkan JavaScript di browser untuk memakai halaman ini.</p></noscript>
     <div id="hasil" aria-live="polite"></div>
     <button type="button" class="btn" id="semua" hidden>Unduh semua Excel</button>
   </main>
 </div>
 <script src="vendor/exceljs.min.js"></script>
-<script type="module" src="app.mjs?v=3"></script>
+<script type="module" src="app.mjs?v=4"></script>
 </body>
 </html>

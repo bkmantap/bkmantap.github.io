@@ -1,5 +1,7 @@
 // Membaca PDF RKA Rincian Belanja cetakan SIPD-RI.
-// Tiap sel tabel di PDF digambar sebagai satu kotak, jadi teks cukup dikelompokkan per kotak.
+// SIPD versi 1: tiap sel tabel digambar sebagai satu kotak, jadi teks cukup dikelompokkan per kotak.
+// SIPD versi 2: lihat versi2.mjs.
+import { bacaGaris, barisVersi2, jumlahKolomVersi2, samakanVersi2 } from './versi2.mjs?v=4';
 
 export const angka = (s) => {
   const t = String(s).replace(/Rp\.?/i, '').replace(/\s/g, '');
@@ -40,9 +42,24 @@ function pecahBaris(sel) {
 }
 const buangTitikDua = (s) => s.replace(/^:\s*/, '');
 
-async function barisHalaman(page, OPS) {
+// Potongan teks pada garis yang sama disatukan.
+function satukanGaris(sel) {
+  sel.baris.sort((a, b) => (Math.abs(a.y - b.y) > 2 ? b.y - a.y : a.x - b.x));
+  sel.baris = sel.baris.reduce((o, b) => {
+    const p = o[o.length - 1];
+    if (p && Math.abs(p.y - b.y) <= 2) { p.str += ' ' + b.str; p.w = b.x + b.w - p.x; } else o.push({ ...b });
+    return o;
+  }, []);
+}
+
+async function muatHalaman(page) {
+  const ops = await page.getOperatorList(), isi = await page.getTextContent();
+  const teks = isi.items.filter((t) => t.str && t.str.trim()).map((t) => ({ str: t.str.trim(), x: t.transform[4], y: t.transform[5] + 2, w: t.width }));
+  return { ops, teks };
+}
+
+function barisVersi1({ ops, teks }, OPS) {
   const kotak = [];
-  const ops = await page.getOperatorList();
   ops.fnArray.forEach((fn, i) => {
     if (fn !== OPS.constructPath) return;
     const [jenis, k] = ops.argsArray[i];
@@ -51,26 +68,16 @@ async function barisHalaman(page, OPS) {
     const r = { x: Math.min(x, x + w), y: Math.min(y, y + h), w: Math.abs(w), h: Math.abs(h), baris: [] };
     if (r.w > 5 && r.h > 5) kotak.push(r);
   });
-  const isi = await page.getTextContent();
   const lepas = [];
-  for (const t of isi.items) {
-    if (!t.str || !t.str.trim()) continue;
-    const x = t.transform[4], y = t.transform[5] + 2;
+  for (const t of teks) {
+    const { x, y } = t;
     let c = null;
     for (const r of kotak) {
       if (x >= r.x - 1 && x <= r.x + r.w && y >= r.y && y <= r.y + r.h && (!c || r.w * r.h < c.w * c.h)) c = r;
     }
-    (c ? c.baris : lepas).push({ str: t.str.trim(), x, y, w: t.width });
+    (c ? c.baris : lepas).push(t);
   }
-  for (const r of kotak) {
-    // Potongan teks pada garis yang sama disatukan dulu.
-    r.baris.sort((a, b) => (Math.abs(a.y - b.y) > 2 ? b.y - a.y : a.x - b.x));
-    r.baris = r.baris.reduce((o, b) => {
-      const p = o[o.length - 1];
-      if (p && Math.abs(p.y - b.y) <= 2) { p.str += ' ' + b.str; p.w = b.x + b.w - p.x; } else o.push({ ...b });
-      return o;
-    }, []);
-  }
+  kotak.forEach(satukanGaris);
   kotak.sort((a, b) => b.y + b.h - (a.y + a.h) || a.x - b.x);
   const baris = [];
   for (const r of kotak) {
@@ -78,7 +85,7 @@ async function barisHalaman(page, OPS) {
     if (p && Math.abs(p.atas - atas) < 1.5) p.sel.push(r); else baris.push({ atas, sel: [r] });
   }
   baris.forEach((b) => b.sel.sort((a, c) => a.x - c.x));
-  return { baris, lepas: lepas.map((l) => l.str), adaTeks: isi.items.some((t) => t.str && t.str.trim()) };
+  return { baris, lepas: lepas.map((l) => l.str) };
 }
 
 // "40 Orang x 2 Kali" -> [{ n: 40, satuan: 'Orang' }, { n: 2, satuan: 'Kali' }]; "-" -> []
@@ -108,29 +115,48 @@ function bacaSisi(sel, jumlahSel) {
   return vol && { vol, satuan: gabungSatuan(sel[1]), harga, ppn, pdf };
 }
 
-export async function bacaRka(data, pdfjs) {
+// `pilihan`: 0 = kenali otomatis, 1 atau 2 = versi SIPD yang dipilih pengguna.
+export async function bacaRka(data, pdfjs, pilihan = 0) {
   let doc;
   try {
     doc = await pdfjs.getDocument({ data, isEvalSupported: false, verbosity: 0 }).promise;
   } catch (e) {
     throw new Error(e && e.name === 'PasswordException' ? 'PDF ini memakai kata sandi. Buka kuncinya dulu.' : 'File ini tidak bisa dibuka sebagai PDF.');
   }
-  const semua = [], lepas = [];
-  let adaTeks = false;
+  const halaman = [];
   try {
-    for (let n = 1; n <= doc.numPages; n++) {
-      const h = await barisHalaman(await doc.getPage(n), pdfjs.OPS);
-      adaTeks = adaTeks || h.adaTeks;
-      h.baris.forEach((b) => semua.push({ hal: n, sel: b.sel }));
-      lepas.push(...h.lepas);
-    }
+    for (let n = 1; n <= doc.numPages; n++) halaman.push(await muatHalaman(await doc.getPage(n)));
   } finally {
     await doc.destroy();
   }
-  if (!adaTeks) throw new Error('PDF ini hasil scan atau foto, jadi angkanya tidak bisa dibaca. Pakai PDF yang dicetak langsung dari SIPD.');
+  if (!halaman.some((h) => h.teks.length)) throw new Error('PDF ini hasil scan atau foto, jadi angkanya tidak bisa dibaca. Pakai PDF yang dicetak langsung dari SIPD.');
+
+  const hal2 = halaman.map((h) => {
+    const baris = barisVersi2({ garis: bacaGaris(h.ops, pdfjs.OPS), teks: h.teks });
+    baris.forEach((b) => (b.sel || []).forEach(satukanGaris));
+    return baris;
+  });
+  const kolom2 = jumlahKolomVersi2(hal2), versi = kolom2 ? 2 : 1;
+  let semua = [], lepas = [];
+  if (versi === 1) {
+    halaman.forEach((h, i) => { const x = barisVersi1(h, pdfjs.OPS); x.baris.forEach((b) => semua.push({ hal: i + 1, sel: b.sel })); lepas.push(...x.lepas); });
+    if (!semua.some((b) => gabung(b.sel[0]) === 'Kode Rekening')) throw new Error('Tabel rincian belanja tidak ditemukan. Pastikan ini PDF RKA Rincian Belanja dari SIPD.');
+  }
+  if (pilihan && pilihan !== versi) throw new Error(`Ini PDF SIPD versi ${versi}, sedangkan yang dipilih versi ${pilihan}. Ganti pilihannya ke versi ${versi} atau Otomatis, lalu pilih PDF ini lagi.`);
+  if (versi === 2) {
+    if (kolom2 !== 7) throw new Error('PDF SIPD versi 2 dengan susunan kolom ini belum bisa diubah. Untuk versi 2 baru didukung RKA APBD, belum P-APBD.');
+    lepas = halaman.flatMap((h) => h.teks.map((t) => t.str));
+    try {
+      semua = samakanVersi2(hal2, ['Koefisien', 'Satuan', 'Harga (Rp)', 'PPN']);
+    } catch (e) {
+      if (e.message === 'KOLOM') throw new Error(BEDA_KOLOM);
+      if (e.message.startsWith('ASING:')) throw new Error(`Ada teks yang tidak dikenali di PDF ini: "${e.message.slice(6, 96)}".`);
+      throw e;
+    }
+  }
 
   // perubahan: PDF P-APBD atau pergeseran, dengan kolom Sebelum dan Sesudah.
-  const rka = { judul: '', tahun: '', perubahan: false, info: [], rincian: [], total: null, ttd: [], catatan: [], tim: [],
+  const rka = { versi, judul: '', tahun: '', perubahan: false, info: [], rincian: [], total: null, ttd: [], catatan: [], tim: [],
     sumber: lepas.find((l) => /^SIPD/i.test(l)) || '' };
   let mode = 'depan', bagian = null, jumlahTotal = 0, bentuk = null;
   const asing = [];

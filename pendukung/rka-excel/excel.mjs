@@ -1,7 +1,7 @@
 // Menyusun workbook Excel berumus dari hasil baca.mjs.
 // Sheet: RKA (halaman depan + rincian), Kas Nominal dan Kas Persen (kas.mjs), Rekap (per kode rekening), Banding PDF.
-import { angka, kali } from './baca.mjs?v=3';
-import { isiKas, NOMINAL, PERSEN } from './kas.mjs?v=3';
+import { angka, kali } from './baca.mjs?v=4';
+import { isiKas, NOMINAL, PERSEN } from './kas.mjs?v=4';
 
 const garis = { style: 'thin', color: { argb: 'FF999999' } };
 const KOTAK = { top: garis, left: garis, bottom: garis, right: garis };
