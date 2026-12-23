@@ -1,7 +1,7 @@
 // Menyusun workbook Excel berumus dari hasil baca.mjs.
-// Sheet: RKA (halaman depan + rincian), Kas Nominal dan Kas Persen (kas.mjs), Rekap (per kode rekening), Banding PDF.
-import { angka, kali } from './baca.mjs?v=4';
-import { isiKas, NOMINAL, PERSEN } from './kas.mjs?v=4';
+// Sheet: RKA (halaman depan + rincian), Schedule Nominal dan Schedule Persen (schedule.mjs), Rekap (per kode rekening), Banding PDF.
+import { angka, kali } from './baca.mjs?v=5';
+import { isiSchedule, NOMINAL, PERSEN } from './schedule.mjs?v=5';
 
 const garis = { style: 'thin', color: { argb: 'FF999999' } };
 const KOTAK = { top: garis, left: garis, bottom: garis, right: garis };
@@ -17,12 +17,12 @@ const WARNA = ['8EA9DB', 'B4C6E7', 'D9E1F2', 'D9E1F2', 'EDF1F9', 'F2F2F2'];
 const RKA = 'RKA', REKAP = 'Rekap', BANDING = 'Banding PDF';
 const SISI = ['Sebelum', 'Sesudah'];
 
-export function namaFile(rka) {
+export function namaFile(rka, { dariNominal = false } = {}) {
   const s = `RKA ${rka.perubahan ? 'Perubahan ' : ''}${rka.tahun} - ${rka.sub || 'Rincian Belanja'}`.replace(/[^\p{L}\p{N} ._-]/gu, ' ').replace(/\s+/g, ' ').trim();
-  return s.slice(0, 120).trim() + '.xlsx';
+  return s.slice(0, 120).trim() + (dariNominal ? ' - isi nominal' : '') + '.xlsx';
 }
 
-export function buatWorkbook(rka, ExcelJS) {
+export function buatWorkbook(rka, ExcelJS, { dariNominal = false } = {}) {
   const dua = rka.perubahan, sisi = dua ? [0, 1] : [0], akhir = sisi.length - 1;
   const wb = new ExcelJS.Workbook();
   wb.creator = 'BK Mantap'; wb.calcProperties.fullCalcOnLoad = true;
@@ -192,7 +192,7 @@ export function buatWorkbook(rka, ExcelJS) {
   if (rka.sumber) { s += 2; tulis(w, 'A' + s, 'Sumber: ' + rka.sumber, KECIL, POLOS); }
   w.pageSetup.printTitlesRow = `${dua ? H - 1 : H}:${H}`; w.pageSetup.printArea = `A1:${Z}${s}`;
 
-  isiKas({ n: kn, p: kp, rka, sumber: { kolom: J(akhir), brsTotal: T },
+  isiSchedule({ n: kn, p: kp, rka, dariNominal, sumber: { kolom: J(akhir), brsTotal: T },
     alat: { tulis, rumus, isi, barisTeks, RP, WARNA, digit: sen ? 2 : 0, G: { BIASA, TEBAL, INPUT, PUTIH, LINK, LINKTEBAL, KECIL, JUDUL, TENGAH, KANAN, KIRI, POLOS, KEPALA, ABU, MUDA } } });
 
   // ---- Rekap per kode rekening

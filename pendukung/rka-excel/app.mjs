@@ -1,6 +1,6 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
-import { bacaRka } from './baca.mjs?v=4';
-import { buatWorkbook, namaFile } from './excel.mjs?v=4';
+import { bacaRka } from './baca.mjs?v=5';
+import { buatWorkbook, namaFile } from './excel.mjs?v=5';
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.mjs', import.meta.url).href;
 const $ = (id) => document.getElementById(id);
@@ -40,6 +40,7 @@ function tampilkan(kartu, rka, hasil) {
     baris('Pagu ' + rka.tahun, rp(rka.pagu));
     baris('Total dibanding pagu', Math.abs(s) < 1 ? 'Sama' : (s > 0 ? 'Lebih ' : 'Kurang ') + rp(Math.abs(s)));
   }
+  baris('Schedule diisi dari', hasil.dariNominal ? 'Nominal' : 'Persen');
   kartu.append(dl);
   const cek = [
     ...rka.dobel.map((x) => `Mungkin dobel: ${x.nama}, ${rp(x.nilai)}, pada ${x.kelompok} (halaman ${x.hal}).`),
@@ -53,14 +54,14 @@ function tampilkan(kartu, rka, hasil) {
   kartu.append(t);
 }
 
-async function proses(file, pilihanVersi) {
+async function proses(file, pilihanVersi, dariNominal) {
   const kartu = el('section', 'card hasil'); kartu.append(el('h2', '', file.name), el('p', 'status', 'Membaca PDF...'));
   $('hasil').append(kartu);
   try {
     if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') throw new Error('File ini bukan PDF.');
     const rka = await bacaRka(new Uint8Array(await file.arrayBuffer()), pdfjs, pilihanVersi);
-    const buf = await buatWorkbook(rka, window.ExcelJS).xlsx.writeBuffer();
-    const hasil = { asal: file.name, nama: namaUnik(namaFile(rka)), blob: new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) };
+    const buf = await buatWorkbook(rka, window.ExcelJS, { dariNominal }).xlsx.writeBuffer();
+    const hasil = { asal: file.name, dariNominal, nama: namaUnik(namaFile(rka, { dariNominal })), blob: new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) };
     siap.push(hasil);
     tampilkan(kartu, rka, hasil);
   } catch (e) {
@@ -75,7 +76,8 @@ async function proses(file, pilihanVersi) {
 let antre = Promise.resolve();
 const terima = (files) => {
   const versi = Number(document.querySelector('input[name=versi]:checked').value);
-  for (const f of [...files]) antre = antre.then(() => proses(f, versi));
+  const dariNominal = document.querySelector('input[name=isi]:checked').value === 'nominal';
+  for (const f of [...files]) antre = antre.then(() => proses(f, versi, dariNominal));
 };
 const zona = $('zona'), input = $('file');
 input.addEventListener('change', () => { terima(input.files); input.value = ''; });
