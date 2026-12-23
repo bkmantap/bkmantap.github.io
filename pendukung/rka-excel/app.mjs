@@ -1,6 +1,6 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
-import { bacaRka } from './baca.mjs?v=3';
-import { buatWorkbook, namaFile } from './excel.mjs?v=3';
+import { bacaRka } from './baca.mjs?v=4';
+import { buatWorkbook, namaFile } from './excel.mjs?v=4';
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.mjs', import.meta.url).href;
 const $ = (id) => document.getElementById(id);
@@ -22,7 +22,7 @@ function namaUnik(nama) {
 
 function tampilkan(kartu, rka, hasil) {
   kartu.replaceChildren();
-  kartu.append(el('h2', '', rka.sub || hasil.asal), el('p', 'asal', (rka.perubahan ? 'RKA perubahan (sebelum dan sesudah)' : 'RKA murni') + ' - ' + hasil.asal));
+  kartu.append(el('h2', '', rka.sub || hasil.asal), el('p', 'asal', `SIPD versi ${rka.versi} - ${rka.perubahan ? 'P-APBD (sebelum dan sesudah)' : 'APBD'}` + ' - ' + hasil.asal));
   const cocok = !rka.beda.length && !rka.bedaTotal;
   kartu.append(el('p', 'status ' + (cocok ? 'baik' : 'buruk'), cocok
     ? `Semua ${rka.rincian.length} baris sama dengan PDF.`
@@ -53,12 +53,12 @@ function tampilkan(kartu, rka, hasil) {
   kartu.append(t);
 }
 
-async function proses(file) {
+async function proses(file, pilihanVersi) {
   const kartu = el('section', 'card hasil'); kartu.append(el('h2', '', file.name), el('p', 'status', 'Membaca PDF...'));
   $('hasil').append(kartu);
   try {
     if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') throw new Error('File ini bukan PDF.');
-    const rka = await bacaRka(new Uint8Array(await file.arrayBuffer()), pdfjs);
+    const rka = await bacaRka(new Uint8Array(await file.arrayBuffer()), pdfjs, pilihanVersi);
     const buf = await buatWorkbook(rka, window.ExcelJS).xlsx.writeBuffer();
     const hasil = { asal: file.name, nama: namaUnik(namaFile(rka)), blob: new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) };
     siap.push(hasil);
@@ -73,7 +73,10 @@ async function proses(file) {
 }
 
 let antre = Promise.resolve();
-const terima = (files) => { for (const f of [...files]) antre = antre.then(() => proses(f)); };
+const terima = (files) => {
+  const versi = Number(document.querySelector('input[name=versi]:checked').value);
+  for (const f of [...files]) antre = antre.then(() => proses(f, versi));
+};
 const zona = $('zona'), input = $('file');
 input.addEventListener('change', () => { terima(input.files); input.value = ''; });
 ['dragenter', 'dragover'].forEach((n) => zona.addEventListener(n, () => zona.classList.add('aktif')));
