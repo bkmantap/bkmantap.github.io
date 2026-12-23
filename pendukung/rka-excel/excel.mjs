@@ -1,6 +1,7 @@
 // Menyusun workbook Excel berumus dari hasil baca.mjs.
-// Sheet: RKA (halaman depan + rincian), Rekap (per kode rekening), Banding PDF.
-import { angka, kali } from './baca.mjs?v=2';
+// Sheet: RKA (halaman depan + rincian), Kas Nominal dan Kas Persen (kas.mjs), Rekap (per kode rekening), Banding PDF.
+import { angka, kali } from './baca.mjs?v=3';
+import { isiKas, NOMINAL, PERSEN } from './kas.mjs?v=3';
 
 const garis = { style: 'thin', color: { argb: 'FF999999' } };
 const KOTAK = { top: garis, left: garis, bottom: garis, right: garis };
@@ -27,7 +28,7 @@ export function buatWorkbook(rka, ExcelJS) {
   wb.creator = 'BK Mantap'; wb.calcProperties.fullCalcOnLoad = true;
   const lembar = (n, kertas) => wb.addWorksheet(n, { views: [{ showGridLines: false }],
     pageSetup: { paperSize: kertas, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.3, footer: 0.3 } } });
-  const w = lembar(RKA, dua ? 8 : 9), e = lembar(REKAP, 9), q = lembar(BANDING, 9);
+  const w = lembar(RKA, dua ? 8 : 9), kn = lembar(NOMINAL, 8), kp = lembar(PERSEN, 8), e = lembar(REKAP, 9), q = lembar(BANDING, 9);
   const tulis = (ws, a, v, font = BIASA, alignment = KIRI, o = {}) => {
     const c = ws.getCell(a);
     if (v !== null && v !== undefined && v !== '') c.value = v;
@@ -190,6 +191,9 @@ export function buatWorkbook(rka, ExcelJS) {
   }
   if (rka.sumber) { s += 2; tulis(w, 'A' + s, 'Sumber: ' + rka.sumber, KECIL, POLOS); }
   w.pageSetup.printTitlesRow = `${dua ? H - 1 : H}:${H}`; w.pageSetup.printArea = `A1:${Z}${s}`;
+
+  isiKas({ n: kn, p: kp, rka, sumber: { kolom: J(akhir), brsTotal: T },
+    alat: { tulis, rumus, isi, barisTeks, RP, WARNA, digit: sen ? 2 : 0, G: { BIASA, TEBAL, INPUT, PUTIH, LINK, LINKTEBAL, KECIL, JUDUL, TENGAH, KANAN, KIRI, POLOS, KEPALA, ABU, MUDA } } });
 
   // ---- Rekap per kode rekening
   const akun = rka.rincian.filter((r) => r.jenis === 'akun');

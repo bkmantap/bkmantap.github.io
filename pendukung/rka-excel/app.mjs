@@ -1,6 +1,6 @@
 import * as pdfjs from './vendor/pdf.min.mjs';
-import { bacaRka } from './baca.mjs?v=2';
-import { buatWorkbook, namaFile } from './excel.mjs?v=2';
+import { bacaRka } from './baca.mjs?v=3';
+import { buatWorkbook, namaFile } from './excel.mjs?v=3';
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.mjs', import.meta.url).href;
 const $ = (id) => document.getElementById(id);
