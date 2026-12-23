@@ -1,7 +1,7 @@
 // Menyusun workbook Excel berumus dari hasil baca.mjs.
-// Sheet: RKA (halaman depan + rincian), Schedule Nominal dan Schedule Persen (schedule.mjs), Rekap (per kode rekening), Banding PDF.
-import { angka, kali } from './baca.mjs?v=5';
-import { isiSchedule, NOMINAL, PERSEN } from './schedule.mjs?v=5';
+// Sheet: RKA (halaman depan + rincian), Schedule Nominal dan Schedule Persen (schedule.mjs), Rekap (per kode rekening, triwulan, bulan), Banding PDF (disembunyikan bila semua cocok).
+import { angka, kali } from './baca.mjs?v=6';
+import { isiSchedule, NOMINAL, PERSEN } from './schedule.mjs?v=6';
 
 const garis = { style: 'thin', color: { argb: 'FF999999' } };
 const KOTAK = { top: garis, left: garis, bottom: garis, right: garis };
@@ -192,7 +192,7 @@ export function buatWorkbook(rka, ExcelJS, { dariNominal = false } = {}) {
   if (rka.sumber) { s += 2; tulis(w, 'A' + s, 'Sumber: ' + rka.sumber, KECIL, POLOS); }
   w.pageSetup.printTitlesRow = `${dua ? H - 1 : H}:${H}`; w.pageSetup.printArea = `A1:${Z}${s}`;
 
-  isiSchedule({ n: kn, p: kp, rka, dariNominal, sumber: { kolom: J(akhir), brsTotal: T },
+  const jadwal = isiSchedule({ n: kn, p: kp, rka, dariNominal, sumber: { kolom: J(akhir), brsTotal: T },
     alat: { tulis, rumus, isi, barisTeks, RP, WARNA, digit: sen ? 2 : 0, G: { BIASA, TEBAL, INPUT, PUTIH, LINK, LINKTEBAL, KECIL, JUDUL, TENGAH, KANAN, KIRI, POLOS, KEPALA, ABU, MUDA } } });
 
   // ---- Rekap per kode rekening
@@ -202,7 +202,9 @@ export function buatWorkbook(rka, ExcelJS, { dariNominal = false } = {}) {
   const judulE = dua ? ['Kode Rekening', 'Uraian', 'Sebelum (Rp)', 'Sesudah (Rp)', 'Bertambah /\n(Berkurang) (Rp)', 'Perubahan'] : ['Kode Rekening', 'Uraian', 'Jumlah (Rp)', 'Porsi'];
   judulE.forEach((x, i) => tulis(e, 'ABCDEF'[i] + 4, x, PUTIH, TENGAH, { kotak: 1, fill: KEPALA }));
   e.getRow(4).height = dua ? 30 : 20;
-  e.columns = [21, 85, 20, ...(dua ? [20, 20, 12] : [10])].map((x) => ({ width: x }));
+  // Kolom rekap schedule: jenis belanja (5.1, 5.2, ...) lalu total, persen, kumulatif.
+  const jenis = rka.akar.flatMap((r) => (r.subAkun.length ? r.subAkun : [r])), pisah = jenis.length > 1 ? jenis : [];
+  e.columns = [21, 85, ...Array(Math.max(4, pisah.length + 4)).fill(20)].map((x) => ({ width: x }));
   const barisE = (n, kode, uraian, brs, v, fill, tot) => {
     const o = { kotak: 1, fill };
     tulis(e, 'A' + n, kode, TEBAL, KIRI, { ...o, fmt: '@' }); tulis(e, 'B' + n, uraian, TEBAL, KIRI, o);
@@ -221,7 +223,47 @@ export function buatWorkbook(rka, ExcelJS, { dariNominal = false } = {}) {
     tulis(e, 'B' + (TE + 2), `Pagu (Alokasi ${rka.tahun})`, TEBAL, KANAN); tulis(e, c + (TE + 2), rumus(`'${RKA}'!${selPagu}`, rka.pagu), LINKTEBAL, KANAN, { kotak: 1, fmt: RP });
     tulis(e, 'B' + (TE + 3), 'Selisih (Total - Pagu)', TEBAL, KANAN); tulis(e, c + (TE + 3), rumus(`${c}${TE}-${c}${TE + 2}`, rka.totalHitung[akhir] - rka.pagu), TEBAL, KANAN, { kotak: 1, fmt: RP });
   }
-  e.pageSetup.printTitlesRow = '4:4';
+
+  // ---- Rekap schedule per triwulan dan per bulan
+  const KE = 'CDEFGHIJKLMNOP'.split(''), cT = KE[pisah.length], cP = KE[pisah.length + 1], cK = KE[pisah.length + 2], cKP = KE[pisah.length + 3];
+  const anggaran = `$${'CD'[akhir]}$${TE}`, totalA = rka.totalHitung[akhir], S = `'${NOMINAL}'!`;
+  const rekapWaktu = (b0, judul, label, nama, kolomS, ambil) => {
+    tulis(e, 'A' + b0, judul, JUDUL, POLOS);
+    const h = b0 + 1, a = h + 1, z = h + nama.length, o = { kotak: 1 };
+    e.mergeCells(`A${h}:B${h}`);
+    [['A', label], ...pisah.map((r, i) => [KE[i], r.uraian + ' (Rp)']), [cT, 'Total (Rp)'], [cP, 'Persen'], [cK, 'Kumulatif (Rp)'], [cKP, 'Kumulatif (%)']].forEach(([c, x]) => tulis(e, c + h, x, PUTIH, TENGAH, { kotak: 1, fill: KEPALA }));
+    e.getCell('B' + h).border = KOTAK; e.getRow(h).height = 30;
+    let kum = 0;
+    const nTot = ambil(jadwal.nTotal), bagi = (x) => (totalA ? x / totalA : 0);
+    nama.forEach((x, i) => {
+      const b = a + i; kum += nTot[i];
+      e.mergeCells(`A${b}:B${b}`); tulis(e, 'A' + b, x, BIASA, KIRI, o); e.getCell('B' + b).border = KOTAK; e.getRow(b).height = 17;
+      pisah.forEach((r, j) => tulis(e, KE[j] + b, rumus(`${S}${kolomS[i]}${r.jadwal}`, ambil(jadwal.nilai(r))[i]), LINK, KANAN, { ...o, fmt: RP }));
+      tulis(e, cT + b, rumus(`${S}${kolomS[i]}${jadwal.T}`, nTot[i]), LINKTEBAL, KANAN, { ...o, fmt: RP });
+      tulis(e, cP + b, rumus(`IF(${anggaran}=0,0,${cT}${b}/${anggaran})`, bagi(nTot[i])), BIASA, KANAN, { ...o, fmt: '0.00%' });
+      tulis(e, cK + b, rumus(i ? `${cK}${b - 1}+${cT}${b}` : `${cT}${b}`, kum), BIASA, KANAN, { ...o, fmt: RP });
+      tulis(e, cKP + b, rumus(`IF(${anggaran}=0,0,${cK}${b}/${anggaran})`, bagi(kum)), BIASA, KANAN, { ...o, fmt: '0.00%' });
+    });
+    const J1 = z + 1, J2 = z + 2, tebal = { kotak: 1, fill: isi('8EA9DB') };
+    for (const [b, x] of [[J1, 'Jumlah'], [J2, 'Belum terjadwal']]) {
+      const g = b === J1 ? tebal : o;
+      e.mergeCells(`A${b}:B${b}`); tulis(e, 'A' + b, x, TEBAL, KIRI, g); e.getCell('B' + b).border = KOTAK; e.getRow(b).height = 17;
+      [cK, cKP].forEach((c) => tulis(e, c + b, null, TEBAL, KANAN, g));
+    }
+    [...pisah.map((r, j) => [KE[j], jadwal.nilai(r), `${S}C${r.jadwal}`]), [cT, jadwal.nTotal, anggaran]].forEach(([c, v, ref], j) => {
+      const jml = v.reduce((p, x) => p + x, 0), ang = j < pisah.length ? pisah[j].sisi[akhir].nilai : totalA;
+      tulis(e, c + J1, rumus(`SUM(${c}${a}:${c}${z})`, jml), TEBAL, KANAN, { ...tebal, fmt: RP });
+      tulis(e, c + J2, rumus(`ROUND(${ref}-${c}${J1},2)`, Math.round((ang - jml) * 100) / 100 || 0), TEBAL, KANAN, { ...o, fmt: RP });
+    });
+    [[J1, tebal], [J2, o]].forEach(([b, g]) => tulis(e, cP + b, rumus(`IF(${anggaran}=0,0,${cT}${b}/${anggaran})`, bagi(b === J1 ? kum : Math.round((totalA - kum) * 100) / 100 || 0)), TEBAL, KANAN, { ...g, fmt: '0.00%' }));
+    return J2;
+  };
+  const perTw = (v) => [0, 3, 6, 9].map((i) => v[i] + v[i + 1] + v[i + 2]);
+  const bT = TE + (selPagu ? 3 : 0) + 3;
+  e.getRow(bT - 1).addPageBreak();
+  const bB = rekapWaktu(bT, 'Rekap schedule per triwulan', 'Triwulan', jadwal.TW.map((x, i) => `${x} (${jadwal.BULAN[i * 3]} - ${jadwal.BULAN[i * 3 + 2]})`), jadwal.KT, perTw) + 3;
+  rekapWaktu(bB, 'Rekap schedule per bulan', 'Bulan', jadwal.BULAN, jadwal.KB, (v) => v);
+
 
   // ---- Banding PDF
   tulis(q, 'A1', 'Perbandingan nilai PDF dengan nilai Excel', JUDUL, POLOS);
@@ -243,6 +285,8 @@ export function buatWorkbook(rka, ExcelJS, { dariNominal = false } = {}) {
   });
   sisi.forEach((k) => { const c = 'EH'[k]; q.addConditionalFormatting({ ref: `${c}5:${c}${4 + rka.rincian.length}`, rules: [{ type: 'cellIs', operator: 'notEqual', priority: k + 1, formulae: ['0'], style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFF8CBAD' } } } }] }); });
   q.pageSetup.printTitlesRow = '4:4';
+  // Tidak ada yang perlu diperiksa bila semua nilai cocok; tetap bisa dimunculkan lewat Unhide.
+  if (!rka.beda.length && !rka.bedaTotal) q.state = 'hidden';
   wb.views = [{ activeTab: 0, firstSheet: 0, visibility: 'visible' }];
   return wb;
 }

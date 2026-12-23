@@ -131,4 +131,6 @@ export function isiSchedule({ n, p, rka, sumber, alat, dariNominal }) {
   const merah = { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: 'FFF8CBAD' } } };
   p.addConditionalFormatting({ ref: `${CEK}${B}:${CEK}${T - 1}`, rules: [{ type: 'expression', priority: 3, formulae: [`AND(${CEK}${B}<>"",${CEK}${B}<>"OK",ROW()<>${H})`], style: merah }] });
   n.addConditionalFormatting({ ref: `${CEK}${awal}:${CEK}${T}`, rules: [{ type: 'expression', priority: 3, formulae: [`ABS(${CEK}${awal})>=1`], style: merah }] });
+  // Letak dan nilai yang dirujuk rekap per bulan dan triwulan.
+  return { T, KB, KT, BULAN, TW, TOTAL, nilai, nTotal };
 }

@@ -1,7 +1,7 @@
 // Membaca PDF RKA Rincian Belanja cetakan SIPD-RI.
 // SIPD versi 1: tiap sel tabel digambar sebagai satu kotak, jadi teks cukup dikelompokkan per kotak.
 // SIPD versi 2: lihat versi2.mjs.
-import { bacaGaris, barisVersi2, jumlahKolomVersi2, samakanVersi2 } from './versi2.mjs?v=5';
+import { bacaGaris, barisVersi2, jumlahKolomVersi2, samakanVersi2 } from './versi2.mjs?v=6';
 
 export const angka = (s) => {
   const t = String(s).replace(/Rp\.?/i, '').replace(/\s/g, '');
