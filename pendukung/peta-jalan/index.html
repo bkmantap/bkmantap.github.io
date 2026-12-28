@@ -36,8 +36,14 @@ select{display:block;margin-top:4px;min-height:44px;min-width:190px;padding:8px 
 #peta{height:min(72vh,680px);min-height:380px;border:1px solid var(--border-hover);border-radius:16px;background:#e9e4d6;z-index:0}
 .status{margin:10px 0;font-weight:600;min-height:26px}
 .buruk{color:var(--error)}
-.legenda{display:flex;flex-wrap:wrap;gap:4px 18px;margin:0 0 8px;padding:0;list-style:none;font-size:15px}
-.legenda i{display:inline-block;width:24px;height:4px;border-radius:2px;margin-right:7px;vertical-align:middle;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+.saring{min-width:0;margin:0 0 12px;padding:6px 14px 8px;border:1px solid var(--border);border-radius:16px;background:var(--surface)}
+.saring legend{font-weight:700;color:var(--text);font-size:14px;padding:0 6px}
+.legenda{display:flex;flex-wrap:wrap;gap:0 22px}
+.legenda label{display:flex;align-items:center;min-height:44px;font-size:15px;cursor:pointer}
+.legenda input{flex:none;width:20px;height:20px;margin:0 9px 0 0;accent-color:var(--primary)}
+.legenda i,.garis{flex:none;width:24px;height:5px;border-radius:3px;margin-right:7px;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+.garis{background:#FF5FD2;margin-right:0}
+.legenda small{margin-left:3px;white-space:nowrap;font-size:13px}
 .kecil{max-width:480px;margin-top:8px}
 .gulir{overflow-x:auto;background:var(--surface);border:1px solid var(--border);border-radius:16px}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
@@ -50,7 +56,7 @@ tfoot td{font-weight:700;color:var(--text);border-bottom:0}
 .ket li{margin-bottom:4px}
 .leaflet-container{font:15px/1.45 'Nunito','Segoe UI',sans-serif}
 .leaflet-popup-content b{color:var(--text)}
-@media(max-width:560px){h1{font-size:25px}.alat>label:not(.cek){flex:1 1 100%}select{width:100%}th,td{padding:8px 6px;font-size:13px}th:first-child,td:first-child{padding-left:12px}}
+@media(max-width:560px){.legenda{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}.legenda label{line-height:1.25;padding:4px 0}.legenda i{width:14px}.legenda input{margin-right:7px}.legenda small{display:block;margin:0}h1{font-size:25px}.alat>label:not(.cek){flex:1 1 100%}select{width:100%}th,td{padding:8px 6px;font-size:13px}th:first-child,td:first-child{padding-left:12px}}
 </style>
 </head>
 <body>
@@ -61,17 +67,22 @@ tfoot td{font-weight:700;color:var(--text);border-bottom:0}
     <p class="sub">Jalan kabupaten, desa, dan lingkungan yang sudah terdata, dibandingkan dengan jalan yang terlihat dari satelit. Ketuk ruas untuk melihat datanya.</p>
     <div class="alat">
       <label>Kecamatan<select id="kec"><option value="">Semua kecamatan</option></select></label>
+      <label>Desa/kelurahan<select id="desa"><option value="">Semua desa</option></select></label>
       <label>Warna ruas<select id="warna"><option value="status">Status jalan</option><option value="kondisi">Kondisi</option><option value="perkerasan">Perkerasan</option></select></label>
       <label class="cek"><input type="checkbox" id="c-terdata" checked>Jalan terdata</label>
-      <label class="cek"><input type="checkbox" id="c-satelit" checked>Belum terdata</label>
+      <label class="cek"><input type="checkbox" id="c-satelit" checked><i class="garis"></i>Belum terdata</label>
       <button type="button" class="btn" id="lokasi">Lokasi saya</button>
     </div>
-    <ul class="legenda" id="legenda"></ul>
+    <fieldset class="saring">
+      <legend id="judul-filter">Filter status jalan</legend>
+      <div class="legenda" id="filter"></div>
+      <button type="button" class="pilih" id="semua">Kosongkan pilihan</button>
+    </fieldset>
     <div id="peta" role="application" aria-label="Peta jalan Kabupaten Gresik"></div>
     <p class="status" id="status" aria-live="polite">Memuat data jalan...</p>
     <noscript><p class="status buruk">Aktifkan JavaScript di browser untuk memakai halaman ini.</p></noscript>
     <h2 id="judul-status">Panjang menurut status</h2>
-    <div class="gulir kecil"><table><thead><tr><th scope="col">Status</th><th scope="col">Panjang (km)</th></tr></thead><tbody id="tabel-status"></tbody></table></div>
+    <div class="gulir kecil"><table><thead><tr><th scope="col" id="kolom-status">Status jalan</th><th scope="col">Panjang (km)</th></tr></thead><tbody id="tabel-status"></tbody></table></div>
     <h2>Panjang jalan per kecamatan</h2>
     <p class="ket">Ketuk nama kecamatan untuk melihatnya di peta.</p>
     <div class="gulir"><table><thead><tr><th scope="col">Kecamatan</th><th scope="col">Terdata (km)</th><th scope="col">Belum terdata (km)</th><th scope="col">Bangunan terjangkau</th></tr></thead><tbody id="tabel"></tbody><tfoot id="total"></tfoot></table></div>
@@ -81,6 +92,7 @@ tfoot td{font-weight:700;color:var(--text);border-bottom:0}
       <li><b>Status:</b> mengikuti SHP fungsi jalan 2024. "Lingkungan (survei)" adalah ruas survei yang tidak ada di SHP itu. Karena garis kedua data dicocokkan otomatis, angka per status bisa sedikit berbeda dari daftar resmi. Jalan kabupaten di SHP aslinya 579,4 km.</li>
       <li><b>Kondisi dan perkerasan:</b> hanya tersedia untuk ruas survei.</li>
       <li><b>Perlu dicek:</b> 36 ruas di SHP fungsi jalan diberi catatan, karena panjang di tabelnya tidak cocok dengan garisnya atau garisnya bertumpuk. Catatannya muncul saat ruas diketuk.</li>
+      <li><b>Desa:</b> ruas survei mengikuti desa di data surveinya. Jalan kabupaten dan poros desa dipotong di batas desa, jadi angka per desa adalah perkiraan.</li>
       <li><b>Belum terdata:</b> jalan dari Microsoft Road Detections yang berjarak lebih dari 15 m dari ruas terdata. Ini bukan data resmi. Jalan nasional, provinsi, tol, perumahan, dan jalan dalam pabrik ikut masuk. Cek dulu di lapangan.</li>
       <li><b>Bangunan terjangkau:</b> persentase bangunan (Google Open Buildings) yang berjarak paling jauh 50 m dari ruas terdata.</li>
       <li>Angka disusun 28 Desember 2026. Batas wilayah hanya untuk gambaran.</li>
@@ -88,6 +100,6 @@ tfoot td{font-weight:700;color:var(--text);border-bottom:0}
   </main>
 </div>
 <script src="vendor/leaflet.js"></script>
-<script type="module" src="app.mjs?v=2"></script>
+<script type="module" src="app.mjs?v=3"></script>
 </body>
 </html>
