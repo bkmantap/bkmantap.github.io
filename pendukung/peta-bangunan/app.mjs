@@ -54,7 +54,7 @@ async function masuk(token) {
 }
 
 async function buka(nama) {
-  const r = await fetch(`data/${nama}?v=1`);
+  const r = await fetch(`data/${nama}?v=2`);
   if (!r.ok) throw new Error(nama);
   const b = new Uint8Array(await r.arrayBuffer());
   return crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12), additionalData: new TextEncoder().encode(nama) }, kunci, b.slice(12));
@@ -72,7 +72,10 @@ function garis(d) {
 }
 const bidang = (g, gaya) => L.polygon(g.map((p) => p.map(garis)), gaya);
 
-function mulai({ catatan, kec, rumah, desa, batas, batasKec }) {
+// Mulai tingkat zoom ini garis tiap bangunan digambar; di bawahnya cukup titik.
+const ZOOM_GARIS = 14;
+
+function mulai({ titik, catatan, kec, rumah, desa, batas, batasKec }) {
   const peta = L.map('peta', { renderer: L.canvas({ padding: 0.3, tolerance: 4 }), maxZoom: 20 }).setView([-7.15, 112.55], 10);
   peta.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
   const citra = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, maxNativeZoom: 18, attribution: 'Citra: Esri, Maxar, Earthstar Geographics' });
@@ -86,43 +89,115 @@ function mulai({ catatan, kec, rumah, desa, batas, batasKec }) {
   const KELAS = [[500, '#FFF3B0', 'Di bawah 500'], [1000, '#FDC75B', '500-999'], [2000, '#F58B3C', '1.000-1.999'], [4000, '#D1495B', '2.000-3.999'], [Infinity, '#7A1F5C', '4.000 atau lebih']];
   const warna = (n) => KELAS.find(([x]) => n < x)[1];
   const tempat = (j) => `${desa[j][0]}, ${kec[desa[j][1]]}`;
-  const lDesa = batas.map((b, j) => bidang(b, { color: '#fff', weight: 0.6, opacity: 0.8, fillColor: warna(desa[j][2]) }).bindTooltip(tempat(j), { sticky: true }).on('click', () => { if ($('desa').value !== String(j)) pilihDesa(j); }));
+  const lDesa = batas.map((b, j) => bidang(b, { color: '#fff', weight: 0.6, opacity: 0.8, fillColor: warna(desa[j][2]) }).bindTooltip(tempat(j), { sticky: true }).on('click', (e) => { if (peta.getZoom() < ZOOM_GARIS) { L.DomEvent.stopPropagation(e); pilihDesa(j); } }));
   const lKec = batasKec.map((b) => bidang(b, { color: '#fff', weight: 1.8, fill: false, interactive: false }));
-  const gDesa = L.layerGroup().addTo(peta), gKec = L.layerGroup(lKec).addTo(peta), gBangunan = L.layerGroup().addTo(peta);
+  const gDesa = L.layerGroup().addTo(peta), gKec = L.layerGroup(lKec).addTo(peta);
   const semua = L.featureGroup(lKec.filter((_, i) => !['Sangkapura', 'Tambak'].includes(kec[i]))).getBounds();
   const jumlah = (js, i) => js.reduce((a, j) => a + desa[j][i], 0);
   const sel = (n) => el('td', angka(n));
 
-  let urutan = 0;
-  // Garis bangunan dimuat hanya untuk desa yang dipilih.
-  async function muatBangunan(j) {
-    const nomor = ++urutan;
-    gBangunan.clearLayers();
-    if (j === '') return;
-    const teks = $('status').textContent;
-    $('status').textContent = `${teks} Memuat garis bangunan...`;
-    let isi;
-    try { isi = await bukaJson(`b/${j}.bin`); } catch (e) {
-      console.error(e);
-      if (nomor === urutan) $('status').textContent = `${teks} Garis bangunan gagal dimuat, pilih desa ini sekali lagi.`;
-      return;
+  // Titik dan garis bangunan ada di atas batas desa, tetapi tidak menghalangi ketukan.
+  Object.assign(peta.createPane('bangunan').style, { zIndex: 450, pointerEvents: 'none' });
+  // Dua ketajaman: yang kedua lebih tebal, untuk peta yang diperkecil sampai se-kabupaten.
+  const lTitik = titik.map((g) => L.layerGroup(g.map((x) => L.imageOverlay(URL.createObjectURL(new Blob([Uint8Array.from(atob(x.png), (c) => c.charCodeAt(0))], { type: 'image/png' })), x.batas, { pane: 'bangunan' }))));
+
+  const simpanan = new Map(), kotak = lDesa.map((x) => x.getBounds().pad(0.02));
+  // Koordinat disimpan sebagai posisi Mercator 0..1 supaya cepat digambar di semua tingkat zoom.
+  function muat(j) {
+    if (!simpanan.has(j)) {
+      simpanan.set(j, bukaJson(`b/${j}.bin`).then((isi) => {
+        let a = 0, b = 0;
+        return isi.map(([luas, ...d]) => {
+          a += d[0]; b += d[1];
+          const p = []; let y = a, x = b, x0 = 1, x1 = 0, y0 = 1, y1 = 0;
+          for (let i = 0; i < d.length; i += 2) {
+            if (i) { y += d[i]; x += d[i + 1]; }
+            const mx = x / 36e7 + 0.5, my = (1 - Math.asinh(Math.tan(y / 1e6 * Math.PI / 180)) / Math.PI) / 2;
+            p.push(mx, my);
+            x0 = Math.min(x0, mx); x1 = Math.max(x1, mx); y0 = Math.min(y0, my); y1 = Math.max(y1, my);
+          }
+          return { luas, p, x0, x1, y0, y1 };
+        });
+      }).catch((e) => { simpanan.delete(j); throw e; }));
     }
-    if (nomor !== urutan) return;
-    let a = 0, b = 0;
-    for (const [luas, ...d] of isi) {
-      a += d[0]; b += d[1];
-      const t = [[a / 1e6, b / 1e6]]; let y = a, x = b;
-      for (let i = 2; i < d.length; i += 2) { y += d[i]; x += d[i + 1]; t.push([y / 1e6, x / 1e6]); }
-      gBangunan.addLayer(L.polygon(t, { color: '#00E5FF', weight: 1.3, fillOpacity: 0.12 }).on('click', (e) => {
-        L.DomEvent.stopPropagation(e);
-        const w = el('div'), m = el('a', 'Buka di Google Maps'), p = `${t[0][0].toFixed(6)},${t[0][1].toFixed(6)}`;
-        m.href = `https://www.google.com/maps/search/?api=1&query=${p}`; m.target = '_blank'; m.rel = 'noopener';
-        w.append(el('b', 'Bangunan'), el('br'), `Luas atap sekitar ${angka(luas)} m²`, el('br'), tempat(j), el('br'), m);
-        L.popup().setLatLng(e.latlng).setContent(w).openOn(peta);
-      }));
-    }
-    $('status').textContent = teks;
+    return simpanan.get(j);
   }
+  const keMercator = (ll) => [ll.lng / 360 + 0.5, (1 - Math.asinh(Math.tan(ll.lat * Math.PI / 180)) / Math.PI) / 2];
+  const Garis = L.GridLayer.extend({
+    createTile(c, selesai) {
+      const kanvas = el('canvas'), s = this.getTileSize().x, dpr = Math.min(window.devicePixelRatio || 1, 2);
+      kanvas.width = kanvas.height = s * dpr;
+      const n = 2 ** c.z, batasPetak = this._tileCoordsToBounds(c), pilihan = $('desa').value;
+      const js = kotak.flatMap((b, j) => (b.intersects(batasPetak) ? [j] : []));
+      Promise.all(js.map(muat)).then((semuaIsi) => {
+        const g = kanvas.getContext('2d'), k = n * s;
+        g.scale(dpr, dpr); g.strokeStyle = '#00E5FF'; g.fillStyle = 'rgba(0,229,255,.14)'; g.lineWidth = c.z > 15 ? 1.5 : 1;
+        semuaIsi.forEach((isi, i) => {
+          g.globalAlpha = pilihan === '' || +pilihan === js[i] ? 1 : 0.4;
+          g.beginPath();
+          for (const { p, x0, x1, y0, y1 } of isi) {
+            if (x1 * n < c.x || x0 * n > c.x + 1 || y1 * n < c.y || y0 * n > c.y + 1) continue;
+            for (let q = 0; q < p.length; q += 2) g[q ? 'lineTo' : 'moveTo'](p[q] * k - c.x * s, p[q + 1] * k - c.y * s);
+            g.closePath();
+          }
+          g.fill(); g.stroke();
+        });
+        selesai(null, kanvas);
+      }).catch((e) => { console.error(e); selesai(e, kanvas); });
+      return kanvas;
+    },
+  });
+  const lGaris = new Garis({ pane: 'bangunan', minZoom: ZOOM_GARIS, maxZoom: 20 }).addTo(peta);
+
+  // Ketuk bangunan untuk melihat luasnya.
+  peta.on('click', async (e) => {
+    if (peta.getZoom() < ZOOM_GARIS) return;
+    const [x, y] = keMercator(e.latlng);
+    for (const j of kotak.flatMap((b, i) => (b.contains(e.latlng) ? [i] : []))) {
+      const isi = await muat(j).catch(() => []);
+      const kena = isi.find(({ p, x0, x1, y0, y1 }) => {
+        if (x < x0 || x > x1 || y < y0 || y > y1) return false;
+        let dalam = false;
+        for (let a = 0, b = p.length - 2; a < p.length; b = a, a += 2) if ((p[a + 1] > y) !== (p[b + 1] > y) && x < (p[b] - p[a]) * (y - p[a + 1]) / (p[b + 1] - p[a + 1]) + p[a]) dalam = !dalam;
+        return dalam;
+      });
+      if (!kena) continue;
+      const w = el('div'), m = el('a', 'Buka di Google Maps');
+      m.href = `https://www.google.com/maps/search/?api=1&query=${e.latlng.lat.toFixed(6)},${e.latlng.lng.toFixed(6)}`; m.target = '_blank'; m.rel = 'noopener';
+      w.append(el('b', 'Bangunan'), el('br'), `Luas atap sekitar ${angka(kena.luas)} m²`, el('br'), tempat(j), el('br'), m);
+      return L.popup().setLatLng(e.latlng).setContent(w).openOn(peta);
+    }
+  });
+
+  // Petunjuk di dalam peta mengikuti tingkat zoom.
+  const petunjuk = L.control({ position: 'bottomleft' }), teksPetunjuk = el('span'), dekat = el('button', 'Lihat rumah dari dekat');
+  petunjuk.onAdd = () => { const w = el('div'); w.className = 'petunjuk'; dekat.type = 'button'; w.append(teksPetunjuk, dekat); L.DomEvent.disableClickPropagation(w); return w; };
+  petunjuk.addTo(peta);
+  let memuat = false, galat = false;
+  function segarkan() {
+    const jauh = peta.getZoom() < ZOOM_GARIS, berwarna = $('c-warna').checked;
+    const tebal = peta.getZoom() < 12;
+    lTitik.forEach((x, i) => { if (jauh && !berwarna && tebal === !!i) x.addTo(peta); else x.remove(); });
+    dekat.hidden = !jauh;
+    teksPetunjuk.textContent = jauh ? (berwarna ? 'Perbesar peta untuk melihat bangunan.' : 'Titik biru = bangunan. Perbesar peta untuk melihat garisnya.')
+      : memuat ? 'Memuat garis bangunan...' : galat ? 'Sebagian garis gagal dimuat. Geser peta untuk mencoba lagi.' : 'Kotak biru = bangunan. Ketuk untuk melihat luasnya.';
+  }
+  peta.on('zoomend', segarkan);
+  lGaris.on('loading', () => { memuat = true; galat = false; segarkan(); }).on('tileerror', () => { galat = true; }).on('load', () => { memuat = false; segarkan(); });
+  async function keBangunan(j, zoom) {
+    const isi = await muat(j).catch(() => []);
+    if (!isi.length) return peta.setView(lDesa[j].getBounds().getCenter(), zoom);
+    const tengah = (i) => isi.map((x) => x.p[i]).sort((a, b) => a - b)[isi.length >> 1];
+    const x = tengah(0), y = tengah(1), d2 = ({ p }) => (p[0] - x) ** 2 + (p[1] - y) ** 2;
+    const [mx, my] = isi.reduce((a, b) => (d2(b) < d2(a) ? b : a)).p;
+    peta.setView([Math.atan(Math.sinh(Math.PI * (1 - 2 * my))) * 180 / Math.PI, mx * 360 - 180], zoom);
+  }
+  // Tombol membuka desa dengan bangunan terbanyak di wilayah yang sedang dipilih.
+  dekat.onclick = () => {
+    const k = $('kec').value, d = $('desa').value;
+    const js = d !== '' ? [+d] : desa.flatMap((x, j) => (k === '' || x[1] === +k ? [j] : []));
+    keBangunan(js.reduce((a, b) => (desa[b][2] > desa[a][2] ? b : a)), 17);
+  };
 
   function gambar() {
     const k = $('kec').value, d = $('desa').value;
@@ -130,9 +205,9 @@ function mulai({ catatan, kec, rumah, desa, batas, batasKec }) {
     peta.closePopup();
     gDesa.clearLayers();
     const isi = $('c-warna').checked && d === '' ? 0.55 : 0;
-    lDesa.forEach((x, j) => { if (cocok(j)) gDesa.addLayer(x.setStyle({ weight: d !== '' ? 3.5 : k !== '' ? 1.2 : 0.6, fillOpacity: isi })); });
+    lDesa.forEach((x, j) => { if (cocok(j)) gDesa.addLayer(x.setStyle({ weight: d !== '' ? 3.5 : k !== '' ? 1.2 : 0.6, opacity: d !== '' ? 0.9 : k !== '' || isi ? 0.7 : 0.35, fillOpacity: isi })); });
     lKec.forEach((x, i) => x.setStyle({ weight: k !== '' && +k === i ? 3.5 : 1.8 }));
-    const legenda = d !== '' ? [['#00E5FF', 'Bangunan 30-400 m²']] : isi ? KELAS.map(([, w, t]) => [w, `${t} bangunan`]) : [];
+    const legenda = [['#00E5FF', 'Bangunan 30-400 m²'], ...(isi ? KELAS.map(([, w, t]) => [w, `${t} per desa`]) : [])];
     $('legenda').replaceChildren(...legenda.map(([w, t]) => { const s = el('span'), i = el('i'); s.className = 'k'; i.style.background = w; s.append(i, t); return s; }));
 
     const js = desa.flatMap((_, j) => (cocok(j) ? [j] : []));
@@ -152,7 +227,7 @@ function mulai({ catatan, kec, rumah, desa, batas, batasKec }) {
     }));
     const tt = el('tr'); tt.append(el('td', 'Jumlah'));
     $('total').replaceChildren(kolom(tt, baris.flatMap((x) => x[1]), rumah.reduce((a, b) => a + b, 0)));
-    muatBangunan(d);
+    lGaris.redraw(); segarkan();
   }
   function isiDesa() {
     const k = $('kec').value, awal = el('option', 'Semua desa'); awal.value = '';
@@ -161,7 +236,9 @@ function mulai({ catatan, kec, rumah, desa, batas, batasKec }) {
   }
   function fokus() {
     const k = $('kec').value, d = $('desa').value;
-    peta.fitBounds(d !== '' ? lDesa[d].getBounds() : k !== '' ? lKec[k].getBounds() : semua, { padding: [12, 12], animate: false });
+    // Desa yang luas dibuka di permukimannya, supaya garis bangunan langsung terlihat.
+    if (d !== '' && peta.getBoundsZoom(lDesa[d].getBounds()) < ZOOM_GARIS) return keBangunan(+d, ZOOM_GARIS);
+    peta.fitBounds(d !== '' ? lDesa[d].getBounds() : k !== '' ? lKec[k].getBounds() : semua, { paddingTopLeft: [12, 12], paddingBottomRight: [12, peta.getSize().x < 600 ? petunjuk.getContainer().offsetHeight + 44 : 12], animate: false });
   }
   function pilihKec(k) { $('kec').value = k; isiDesa(); gambar(); fokus(); }
   function pilihDesa(j) { $('kec').value = desa[j][1]; isiDesa(); $('desa').value = j; gambar(); fokus(); }

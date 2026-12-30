@@ -62,6 +62,8 @@ tfoot td{font-weight:700;color:var(--text);border-bottom:0}
 .gerbang p{margin:10px 0 16px}.gerbang .google{display:flex;justify-content:center;min-height:44px;color-scheme:light}
 .unduh{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
 .legenda span.k{display:flex;align-items:center;min-height:32px;font-size:15px}.legenda i{height:12px}
+.petunjuk{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;max-width:min(420px,calc(100vw - 72px));padding:8px 12px;background:var(--surface);color:var(--text);border-radius:12px;box-shadow:0 1px 6px rgba(0,0,0,.4);font-weight:600}
+.petunjuk button{font:700 15px 'Nunito','Segoe UI',sans-serif;min-height:44px;padding:8px 14px;border:0;border-radius:10px;background:var(--primary);color:#fff;cursor:pointer}
 </style>
 </head>
 <body>
@@ -77,11 +79,11 @@ tfoot td{font-weight:700;color:var(--text);border-bottom:0}
       <noscript><p class="buruk">Aktifkan JavaScript di browser untuk memakai halaman ini.</p></noscript>
     </section>
     <div id="alat" hidden>
-    <p class="sub">Bangunan menurut citra satelit dan perkiraan jumlah rumah. Pilih desa, atau ketuk di peta, untuk melihat garis tiap bangunan.</p>
+    <p class="sub">Setiap titik biru adalah satu bangunan atau lebih menurut citra satelit. Perbesar peta untuk melihat garis tiap bangunan, atau pilih desa.</p>
     <div class="alat">
       <label>Kecamatan<select id="kec"><option value="">Semua kecamatan</option></select></label>
       <label>Desa/kelurahan<select id="desa"><option value="">Semua desa</option></select></label>
-      <label class="cek"><input type="checkbox" id="c-warna" checked>Warna jumlah bangunan</label>
+      <label class="cek"><input type="checkbox" id="c-warna">Warnai menurut jumlah per desa</label>
     </div>
     <div id="peta" role="application" aria-label="Peta bangunan Kabupaten Gresik"></div>
     <div class="legenda" id="legenda"></div>
@@ -97,6 +99,6 @@ tfoot td{font-weight:700;color:var(--text);border-bottom:0}
   </main>
 </div>
 <script src="../peta-jalan/vendor/leaflet.js"></script>
-<script type="module" src="app.mjs?v=1"></script>
+<script type="module" src="app.mjs?v=2"></script>
 </body>
 </html>
