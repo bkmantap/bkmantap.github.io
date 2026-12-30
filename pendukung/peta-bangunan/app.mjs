@@ -1,7 +1,6 @@
 // Data di folder data/ terenkripsi (AES-GCM). Kuncinya hanya diberikan server penjaga kepada akun yang terdaftar.
 // Daftar akun ada di Apps Script, bukan di sini.
-// Kosong berarti server penjaga belum dipasang.
-const PENJAGA = '';
+const PENJAGA = 'https://script.google.com/macros/s/AKfycbwF9sK1od0f14RCtWMNZQGX_Ha9L0JfFYOn5xjPHl52E9IywQoxsmEd59vs_deBif-Beg/exec';
 const CLIENT_ID = '591381393465-j76vreg0hd9gupap0hbg9h3249ou47sc.apps.googleusercontent.com';
 const L = window.L;
 const $ = (id) => document.getElementById(id);
@@ -188,4 +187,4 @@ function mulai({ catatan, kec, rumah, desa, batas, batasKec }) {
   isiDesa(); gambar(); fokus();
 }
 
-if (PENJAGA) mintaLogin(); else tampil('Akses untuk halaman ini belum disiapkan.');
+mintaLogin();
