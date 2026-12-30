@@ -78,6 +78,10 @@ tfoot td{font-weight:700;color:var(--text);border-bottom:0}
       <div class="legenda" id="filter"></div>
       <button type="button" class="pilih" id="semua">Kosongkan pilihan</button>
     </fieldset>
+    <fieldset class="saring" id="saring-belum">
+      <legend>Filter belum terdata</legend>
+      <div class="legenda" id="filter-belum"></div>
+    </fieldset>
     <div id="peta" role="application" aria-label="Peta jalan Kabupaten Gresik"></div>
     <p class="status" id="status" aria-live="polite">Memuat data jalan...</p>
     <noscript><p class="status buruk">Aktifkan JavaScript di browser untuk memakai halaman ini.</p></noscript>
@@ -93,14 +97,14 @@ tfoot td{font-weight:700;color:var(--text);border-bottom:0}
       <li><b>Kondisi dan perkerasan:</b> hanya tersedia untuk ruas survei.</li>
       <li><b>Perlu dicek:</b> 36 ruas di SHP fungsi jalan diberi catatan, karena panjang di tabelnya tidak cocok dengan garisnya atau garisnya bertumpuk. Catatannya muncul saat ruas diketuk.</li>
       <li><b>Desa:</b> ruas survei mengikuti desa di data surveinya. Jalan kabupaten dan poros desa dipotong di batas desa, jadi angka per desa adalah perkiraan.</li>
-      <li><b>Belum terdata:</b> jalan dari Microsoft Road Detections yang berjarak lebih dari 15 m dari ruas terdata. Ini bukan data resmi. Jalan nasional, provinsi, tol, perumahan, dan jalan dalam pabrik ikut masuk. Cek dulu di lapangan.</li>
+      <li><b>Belum terdata:</b> jalan dari Microsoft Road Detections yang berjarak lebih dari 15 m dari ruas terdata. Angkanya hanya menghitung permukiman, jalan lokal, dan jalan di luar permukiman. Tol, jalan besar (nasional dan provinsi), kawasan pabrik, dan rel kereta dipisahkan memakai data OpenStreetMap dan bisa ditampilkan lewat filternya. Pemilahannya otomatis dan bukan data resmi. Sebagian garis mungkin bukan jalan, jadi cek dulu di lapangan.</li>
       <li><b>Bangunan terjangkau:</b> persentase bangunan (Google Open Buildings) yang berjarak paling jauh 50 m dari ruas terdata.</li>
-      <li>Angka disusun 28 Desember 2026. Batas wilayah hanya untuk gambaran.</li>
+      <li>Angka disusun 28 Desember 2026, jalan belum terdata dipilah 30 Desember 2026. Data pemilah &copy; kontributor OpenStreetMap, lewat Overture Maps. Batas wilayah hanya untuk gambaran.</li>
     </ul>
   </main>
 </div>
 <script src="../akses.js?v=1" data-alat="peta"></script>
 <script src="vendor/leaflet.js"></script>
-<script type="module" src="app.mjs?v=3"></script>
+<script type="module" src="app.mjs?v=4"></script>
 </body>
 </html>

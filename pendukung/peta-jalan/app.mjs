@@ -4,7 +4,16 @@ const el = (tag, teks) => { const e = document.createElement(tag); if (teks !== 
 const angka = (n, d = 1) => n.toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d });
 const rapi = (s) => s.charAt(0) + s.slice(1).toLowerCase();
 
-const SATELIT = '#FF5FD2', ABU = '#C4C8CC';
+const ABU = '#C4C8CC';
+// Jalan yang belum terdata, urutannya sama dengan satelit.json. Yang bertanda survei menjadi sasaran survei.
+const BELUM = [
+  { n: 'Permukiman dan jalan lokal', w: '#FF5FD2', survei: true },
+  { n: 'Jalan besar', w: '#5CE1F2' },
+  { n: 'Tol', w: '#FF8A1F' },
+  { n: 'Kawasan pabrik', w: '#9C6B4A' },
+  { n: 'Di luar permukiman', w: '#FFC2EE', survei: true },
+  { n: 'Rel kereta', w: '#1F1F1F' },
+].map((x) => ({ ...x, tampil: !!x.survei }));
 const WARNA = {
   // Urutan sama dengan daftar status di kecamatan.json.
   status: ['#E0362C', '#F2C81E', '#2FA84F', '#A974FF', '#FFFFFF', '#2F7FE0'],
@@ -28,7 +37,7 @@ citra.addTo(peta);
 L.control.layers({ 'Citra satelit': citra, 'Peta jalan': osm }).addTo(peta);
 L.control.scale({ imperial: false }).addTo(peta);
 
-const ambil = async (n) => { const r = await fetch(`data/${n}.json?v=3`); if (!r.ok) throw new Error(n); return r.json(); };
+const ambil = async (n) => { const r = await fetch(`data/${n}.json?v=4`); if (!r.ok) throw new Error(n); return r.json(); };
 
 try {
   const [kec, wilayah, survei, resmi, satelit] = await Promise.all([ambil('kecamatan'), ambil('desa'), ambil('survei'), ambil('resmi'), ambil('satelit')]);
@@ -42,8 +51,8 @@ try {
 function mulai({ status, info, batas }, { desa, batas: batasDesa }, survei, resmi, satelit) {
   const lBatas = batas.map((b) => L.polygon(b.map((p) => p.map(buka)), { color: '#fff', weight: 1.5, opacity: 0.9, fill: false, interactive: false }));
   const lDesa = batasDesa.map((b) => L.polygon(b.map((p) => p.map(buka)), { color: '#fff', weight: 1, opacity: 0.8, dashArray: '4 4', fill: false, interactive: false }));
-  // Satelit disimpan per desa: panjang (km), lalu garis-garisnya.
-  const lSatelit = satelit.map((s) => L.polyline(s.slice(1).map(buka), { color: SATELIT, weight: 2.5, interactive: false }));
+  // Satelit disimpan per desa dan golongan: panjang (km), lalu garis-garisnya.
+  const lSatelit = satelit.map((s) => s.map((x, i) => x && L.polyline(x.slice(1).map(buka), { color: BELUM[i].w, weight: 2.5, interactive: false })));
   // Ruas terdata: garis, desa, panjang (m), dan golongannya di tiap pilihan warna.
   const ruas = [];
   for (const r of survei.ruas) {
@@ -101,11 +110,14 @@ function mulai({ status, info, batas }, { desa, batas: batasDesa }, survei, resm
     const cocok = (j) => d !== '' ? +d === j : k === '' || desa[j][1] === +k;
     const km = gol.map(() => 0);
     gTerdata.clearLayers(); gSatelit.clearLayers(); gDesa.clearLayers();
-    let satelitKm = 0;
+    const kmBelum = BELUM.map(() => 0);
     desa.forEach((_, j) => {
       if (!cocok(j)) return;
-      satelitKm += satelit[j][0];
-      if ($('c-satelit').checked) gSatelit.addLayer(lSatelit[j]);
+      BELUM.forEach((x, i) => {
+        if (!satelit[j][i]) return;
+        kmBelum[i] += satelit[j][i][0];
+        if (x.tampil && $('c-satelit').checked) gSatelit.addLayer(lSatelit[j][i]);
+      });
     });
     for (const r of ruas) {
       if (!cocok(r.desa)) continue;
@@ -121,27 +133,30 @@ function mulai({ status, info, batas }, { desa, batas: batasDesa }, survei, resm
 
     const a = d !== '' ? tempat(d) : k !== '' ? `Kecamatan ${info[k].n}` : 'Semua kecamatan';
     const aktif = gol.filter((x) => x.tampil), total = jumlah(km), tampil = jumlah(km.filter((_, i) => gol[i].tampil));
-    $('status').textContent = `${a}: ${angka(total)} km jalan terdata` + (aktif.length < gol.length ? ` (${angka(tampil)} km sesuai filter)` : '') + `, ${angka(satelitKm)} km belum terdata.`;
+    $('status').textContent = `${a}: ${angka(total)} km jalan terdata` + (aktif.length < gol.length ? ` (${angka(tampil)} km sesuai filter)` : '') + `, ${angka(jumlah(kmBelum.filter((_, i) => BELUM[i].survei)))} km belum terdata.`;
     const judul = $('warna').selectedOptions[0].textContent.toLowerCase();
     $('judul-status').textContent = `Panjang menurut ${judul}, ${d !== '' ? desa[d][0] : k !== '' ? info[k].n : 'semua kecamatan'}`;
     $('kolom-status').textContent = $('warna').selectedOptions[0].textContent;
     $('tabel-status').replaceChildren(...gol.flatMap((x, i) => { if (!x.tampil) return []; const tr = el('tr'); tr.append(el('td', x.n), el('td', angka(km[i]))); return [tr]; }));
     gol.forEach((x, i) => { x.km.textContent = `${angka(km[i])} km`; });
+    BELUM.forEach((x, i) => { x.km.textContent = `${angka(kmBelum[i])} km`; });
+    $('saring-belum').hidden = !$('c-satelit').checked;
     $('semua').textContent = aktif.length < gol.length ? 'Tampilkan semua' : 'Kosongkan pilihan';
   }
 
-  // Susun kotak centang untuk pilihan warna yang sedang dipakai.
+  // Susun kotak centang untuk satu daftar golongan.
+  const kotak = (gol) => gol.map((x) => {
+    const l = el('label'), c = el('input'), i = el('i');
+    c.type = 'checkbox'; c.checked = x.tampil; i.style.background = x.w; x.km = el('small');
+    c.onchange = () => { x.tampil = c.checked; peta.closePopup(); gambar(); };
+    const s = el('span', x.n); s.append(' ', x.km);
+    l.append(c, i, s);
+    return l;
+  });
+
   function susunFilter() {
-    const gol = golongan[$('warna').value];
     $('judul-filter').textContent = `Filter ${$('warna').selectedOptions[0].textContent.toLowerCase()}`;
-    $('filter').replaceChildren(...gol.map((x) => {
-      const l = el('label'), c = el('input'), i = el('i');
-      c.type = 'checkbox'; c.checked = x.tampil; i.style.background = x.w; x.km = el('small');
-      c.onchange = () => { x.tampil = c.checked; peta.closePopup(); gambar(); };
-      const s = el('span', x.n); s.append(' ', x.km);
-      l.append(c, i, s);
-      return l;
-    }));
+    $('filter').replaceChildren(...kotak(golongan[$('warna').value]));
   }
 
   function isiDesa() {
@@ -194,5 +209,6 @@ function mulai({ status, info, batas }, { desa, batas: batasDesa }, survei, resm
   });
   peta.on('locationerror', () => { $('status').textContent = 'Lokasi tidak bisa dibaca. Izinkan akses lokasi di browser, lalu coba lagi.'; });
 
+  $('filter-belum').replaceChildren(...kotak(BELUM));
   isiDesa(); susunFilter(); gambar(); fokus();
 }
