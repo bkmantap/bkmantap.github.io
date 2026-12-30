@@ -1,6 +1,6 @@
 // Data di folder data/ terenkripsi (AES-GCM). Kuncinya hanya diberikan server penjaga kepada akun yang terdaftar.
 // Daftar akun ada di Apps Script, bukan di sini.
-const PENJAGA = 'GANTI_URL_PENJAGA';
+const PENJAGA = 'https://script.google.com/macros/s/AKfycbyFbCvc0r4U0oy9jHkBxGlh59PPJGOwFGTNMxcPswYyJqihjwKfItx5jKl-HLbfFF4kKg/exec';
 const CLIENT_ID = '591381393465-j76vreg0hd9gupap0hbg9h3249ou47sc.apps.googleusercontent.com';
 const L = window.L;
 const $ = (id) => document.getElementById(id);
