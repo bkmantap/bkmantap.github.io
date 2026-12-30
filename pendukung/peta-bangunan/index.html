@@ -83,6 +83,8 @@ tfoot td{font-weight:700;color:var(--text);border-bottom:0}
     <div class="alat">
       <label>Kecamatan<select id="kec"><option value="">Semua kecamatan</option></select></label>
       <label>Desa/kelurahan<select id="desa"><option value="">Semua desa</option></select></label>
+      <label class="cek"><input type="checkbox" id="c-kecil">Kecil (&lt; 30 m²)</label>
+      <label class="cek"><input type="checkbox" id="c-besar">Besar (&gt; 400 m²)</label>
       <label class="cek"><input type="checkbox" id="c-warna">Warnai menurut jumlah per desa</label>
     </div>
     <div id="peta" role="application" aria-label="Peta bangunan Kabupaten Gresik"></div>
@@ -99,6 +101,6 @@ tfoot td{font-weight:700;color:var(--text);border-bottom:0}
   </main>
 </div>
 <script src="../peta-jalan/vendor/leaflet.js"></script>
-<script type="module" src="app.mjs?v=3"></script>
+<script type="module" src="app.mjs?v=4"></script>
 </body>
 </html>

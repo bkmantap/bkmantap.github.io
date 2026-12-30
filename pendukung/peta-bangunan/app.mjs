@@ -99,13 +99,19 @@ function mulai({ titik, catatan, kec, rumah, desa, batas, batasKec }) {
   // Titik dan garis bangunan ada di atas batas desa, tetapi tidak menghalangi ketukan.
   Object.assign(peta.createPane('bangunan').style, { zIndex: 450, pointerEvents: 'none' });
   // Dua ketajaman: yang kedua lebih tebal, untuk peta yang diperkecil sampai se-kabupaten.
-  const lTitik = titik.map((g) => L.layerGroup(g.map((x) => L.imageOverlay(URL.createObjectURL(new Blob([Uint8Array.from(atob(x.png), (c) => c.charCodeAt(0))], { type: 'image/png' })), x.batas, { pane: 'bangunan' }))));
+  const buatTitik = (dua, zIndex) => dua.map((g) => L.layerGroup(g.map((x) => L.imageOverlay(URL.createObjectURL(new Blob([Uint8Array.from(atob(x.png), (c) => c.charCodeAt(0))], { type: 'image/png' })), x.batas, { pane: 'bangunan', zIndex }))));
+  const lTitik = { b: buatTitik(titik, 1) };
+  // Kelompok bangunan menurut luas atap. Yang kecil dan besar baru dimuat saat dinyalakan.
+  // [folder data, warna garis, warna isi, nama, kotak centang]
+  const JENIS = [['b', '#00E5FF', 'rgba(0,229,255,.14)', 'Bangunan 30-400 m²'], ['k', '#FFD400', 'rgba(255,212,0,.14)', 'Di bawah 30 m²', 'c-kecil'], ['l', '#FF4FA3', 'rgba(255,79,163,.18)', 'Di atas 400 m²', 'c-besar']];
+  const aktif = () => JENIS.filter((x) => !x[4] || $(x[4]).checked);
 
   const simpanan = new Map(), kotak = lDesa.map((x) => x.getBounds().pad(0.02));
   // Koordinat disimpan sebagai posisi Mercator 0..1 supaya cepat digambar di semua tingkat zoom.
-  function muat(j) {
-    if (!simpanan.has(j)) {
-      simpanan.set(j, bukaJson(`b/${j}.bin`).then((isi) => {
+  function muat(j, jenis = 'b') {
+    const nama = `${jenis}/${j}.bin`;
+    if (!simpanan.has(nama)) {
+      simpanan.set(nama, bukaJson(nama).then((isi) => {
         let a = 0, b = 0;
         return isi.map(([luas, ...d]) => {
           a += d[0]; b += d[1];
@@ -118,9 +124,9 @@ function mulai({ titik, catatan, kec, rumah, desa, batas, batasKec }) {
           }
           return { luas, p, x0, x1, y0, y1 };
         });
-      }).catch((e) => { simpanan.delete(j); throw e; }));
+      }).catch((e) => { simpanan.delete(nama); throw e; }));
     }
-    return simpanan.get(j);
+    return simpanan.get(nama);
   }
   const keMercator = (ll) => [ll.lng / 360 + 0.5, (1 - Math.asinh(Math.tan(ll.lat * Math.PI / 180)) / Math.PI) / 2];
   let memuat = false, galat = false;
@@ -128,13 +134,14 @@ function mulai({ titik, catatan, kec, rumah, desa, batas, batasKec }) {
     createTile(c, selesai) {
       const kanvas = el('canvas'), s = this.getTileSize().x, dpr = Math.min(window.devicePixelRatio || 1, 2);
       kanvas.width = kanvas.height = s * dpr;
-      const n = 2 ** c.z, batasPetak = this._tileCoordsToBounds(c), pilihan = $('desa').value;
+      const n = 2 ** c.z, batasPetak = this._tileCoordsToBounds(c), pilihan = $('desa').value, tampil = aktif();
       const js = kotak.flatMap((b, j) => (b.intersects(batasPetak) ? [j] : []));
       const g = kanvas.getContext('2d'), k = n * s;
-      g.scale(dpr, dpr); g.strokeStyle = '#00E5FF'; g.fillStyle = 'rgba(0,229,255,.14)'; g.lineWidth = c.z > 15 ? 1.5 : 1;
-      const lukis = async (j) => {
-        const isi = await muat(j);
+      g.scale(dpr, dpr); g.lineWidth = c.z > 15 ? 1.5 : 1;
+      const lukis = (j) => Promise.all(tampil.map(async ([jenis, warnaGaris, warnaIsi]) => {
+        const isi = await muat(j, jenis);
         if (kanvas.batal) return;
+        g.strokeStyle = warnaGaris; g.fillStyle = warnaIsi;
         g.globalAlpha = pilihan === '' || +pilihan === j ? 1 : 0.4;
         g.beginPath();
         for (const { p, x0, x1, y0, y1 } of isi) {
@@ -143,7 +150,7 @@ function mulai({ titik, catatan, kec, rumah, desa, batas, batasKec }) {
           g.closePath();
         }
         g.fill(); g.stroke();
-      };
+      }));
       // Desa yang dipilih tampil lebih dulu; data desa tetangga baru dimuat sesudahnya.
       (async () => {
         if (pilihan !== '') {
@@ -164,15 +171,22 @@ function mulai({ titik, catatan, kec, rumah, desa, batas, batasKec }) {
   peta.on('click', async (e) => {
     if (peta.getZoom() < ZOOM_GARIS) return;
     const [x, y] = keMercator(e.latlng);
+    // Kalau ketukan tidak tepat kena, pakai bangunan terdekat dalam jarak seujung jari.
+    let dekatnya = null, jarak = 10 / (256 * 2 ** peta.getZoom());
     for (const j of kotak.flatMap((b, i) => (b.contains(e.latlng) ? [i] : []))) {
-      const isi = await muat(j).catch(() => []);
-      const kena = isi.find(({ p, x0, x1, y0, y1 }) => {
-        if (x < x0 || x > x1 || y < y0 || y > y1) return false;
+      const isi = (await Promise.all(aktif().map(([jenis]) => muat(j, jenis).catch(() => [])))).flat();
+      for (const b of isi) {
+        const { p, x0, x1, y0, y1 } = b, luar = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1));
+        if (luar >= jarak) continue;
         let dalam = false;
-        for (let a = 0, b = p.length - 2; a < p.length; b = a, a += 2) if ((p[a + 1] > y) !== (p[b + 1] > y) && x < (p[b] - p[a]) * (y - p[a + 1]) / (p[b + 1] - p[a + 1]) + p[a]) dalam = !dalam;
-        return dalam;
-      });
-      if (!kena) continue;
+        for (let a = 0, c = p.length - 2; a < p.length; c = a, a += 2) if ((p[a + 1] > y) !== (p[c + 1] > y) && x < (p[c] - p[a]) * (y - p[a + 1]) / (p[c + 1] - p[a + 1]) + p[a]) dalam = !dalam;
+        // Di dalam kotak pembatas tetapi di luar garisnya: dihitung dekat, bukan kena.
+        const n = dalam ? 0 : Math.max(luar, jarak / 2);
+        if (n < jarak) { jarak = n; dekatnya = [b, j]; }
+      }
+    }
+    if (dekatnya) {
+      const [kena, j] = dekatnya;
       const w = el('div'), m = el('a', 'Buka di Google Maps');
       m.href = `https://www.google.com/maps/search/?api=1&query=${e.latlng.lat.toFixed(6)},${e.latlng.lng.toFixed(6)}`; m.target = '_blank'; m.rel = 'noopener';
       w.append(el('b', 'Bangunan'), el('br'), `Luas atap sekitar ${angka(kena.luas)} m²`, el('br'), tempat(j), el('br'), m);
@@ -187,10 +201,12 @@ function mulai({ titik, catatan, kec, rumah, desa, batas, batasKec }) {
   function segarkan() {
     const jauh = peta.getZoom() < ZOOM_GARIS, berwarna = $('c-warna').checked;
     const tebal = peta.getZoom() < 12;
-    lTitik.forEach((x, i) => { if (jauh && !berwarna && tebal === !!i) x.addTo(peta); else x.remove(); });
+    const tampil = aktif().map((x) => x[0]), biru = tampil.length > 1 ? '' : ' biru';
+    // Titik kecil dan besar selalu memakai yang tipis, supaya tidak menutupi yang biru.
+    for (const [jenis, dua] of Object.entries(lTitik)) dua.forEach((x, i) => { if (jauh && tampil.includes(jenis) && !(berwarna && jenis === 'b') && (tebal && jenis === 'b') === !!i) x.addTo(peta); else x.remove(); });
     dekat.hidden = !jauh;
-    teksPetunjuk.textContent = jauh ? (berwarna ? 'Perbesar peta untuk melihat bangunan.' : 'Titik biru = bangunan. Perbesar peta untuk melihat garisnya.')
-      : memuat ? 'Memuat garis bangunan...' : galat ? 'Sebagian garis gagal dimuat. Geser peta untuk mencoba lagi.' : 'Kotak biru = bangunan. Ketuk untuk melihat luasnya.';
+    teksPetunjuk.textContent = jauh ? (berwarna ? 'Perbesar peta untuk melihat bangunan.' : tampil.length > 1 ? `Biru = 30-400 m²${tampil.includes('k') ? ', kuning = kecil' : ''}${tampil.includes('l') ? ', merah muda = besar' : ''}. Perbesar peta supaya warnanya jelas.` : `Titik biru = bangunan. Perbesar peta untuk melihat garisnya.`)
+      : memuat ? 'Memuat garis bangunan...' : galat ? 'Sebagian garis gagal dimuat. Geser peta untuk mencoba lagi.' : `Kotak${biru} = bangunan. Ketuk untuk melihat luasnya.`;
   }
   peta.on('zoomend', segarkan);
   lGaris.on('loading', () => { memuat = true; galat = false; segarkan(); }).on('tileerror', () => { galat = true; }).on('load', () => { memuat = false; segarkan(); });
@@ -217,13 +233,13 @@ function mulai({ titik, catatan, kec, rumah, desa, batas, batasKec }) {
     const isi = $('c-warna').checked && d === '' ? 0.55 : 0;
     lDesa.forEach((x, j) => { if (cocok(j)) gDesa.addLayer(x.setStyle({ weight: d !== '' ? 3.5 : k !== '' ? 1.2 : 0.6, opacity: d !== '' ? 0.9 : k !== '' || isi ? 0.7 : 0.35, fillOpacity: isi })); });
     lKec.forEach((x, i) => x.setStyle({ weight: k !== '' && +k === i ? 3.5 : 1.8 }));
-    const legenda = [['#00E5FF', 'Bangunan 30-400 m²'], ...(isi ? KELAS.map(([, w, t]) => [w, `${t} per desa`]) : [])];
+    const legenda = [...aktif().map((x) => [x[1], x[3]]), ...(isi ? KELAS.map(([, w, t]) => [w, `${t} per desa`]) : [])];
     $('legenda').replaceChildren(...legenda.map(([w, t]) => { const s = el('span'), i = el('i'); s.className = 'k'; i.style.background = w; s.append(i, t); return s; }));
 
     const js = desa.flatMap((_, j) => (cocok(j) ? [j] : []));
     const r = d !== '' ? null : k !== '' ? rumah[k] : rumah.reduce((a, b) => a + b, 0);
     $('status').textContent = `${d !== '' ? tempat(+d) : k !== '' ? `Kecamatan ${kec[k]}` : 'Semua kecamatan'}: ${angka(jumlah(js, 2))} bangunan 30-400 m²` +
-      (r === null ? `, ${angka(jumlah(js, 3))} lebih kecil dan ${angka(jumlah(js, 4))} lebih besar.` : `, perkiraan ${angka(Math.round(r / 100) * 100)} rumah.`);
+      (r === null ? `, ${angka(jumlah(js, 3))} lebih kecil dan ${angka(jumlah(js, 4))} lebih besar.` : `, perkiraan ${angka(Math.round(r / 100) * 100)} rumah${$('c-kecil').checked ? `, ${angka(jumlah(js, 3))} bangunan lebih kecil` : ''}${$('c-besar').checked ? `, ${angka(jumlah(js, 4))} bangunan lebih besar` : ''}.`);
     const perDesa = k !== '';
     $('judul-tabel').textContent = perDesa ? `Rekap per desa, ${kec[k]}` : 'Rekap per kecamatan';
     $('kolom').textContent = perDesa ? 'Desa/kelurahan' : 'Kecamatan';
@@ -259,6 +275,12 @@ function mulai({ titik, catatan, kec, rumah, desa, batas, batasKec }) {
   $('kec').onchange = () => pilihKec($('kec').value);
   $('desa').onchange = () => { const d = $('desa').value; if (d !== '') pilihDesa(+d); else tampilkan(); };
   $('c-warna').onchange = gambar;
+  for (const [jenis, , , , id] of JENIS.slice(1)) $(id).onchange = async () => {
+    lGaris.remove(); gambar(); lGaris.addTo(peta);
+    if (!$(id).checked || lTitik[jenis]) return;
+    try { const isi = buatTitik(await bukaJson(`titik-${jenis}.bin`), jenis === 'k' ? 2 : 3); lTitik[jenis] ??= isi; segarkan(); }
+    catch (e) { console.error(e); $(id).checked = false; lGaris.remove(); gambar(); lGaris.addTo(peta); $('status').textContent = 'Data gagal dimuat. Periksa internet, lalu centang lagi.'; }
+  };
 
   for (const [teks, nama, berkas, tipe] of [['Unduh peta kabupaten (JPG)', 'jpg.bin', 'Peta_Bangunan_Kabupaten_Gresik.jpg', 'image/jpeg'], ['Unduh rekap dan cek ulang (Excel)', 'xlsx.bin', 'Cek_Ulang_Bangunan_Gresik.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']]) {
     const b = el('button', teks); b.type = 'button'; b.className = 'btn';
