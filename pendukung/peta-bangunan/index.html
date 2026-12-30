@@ -50,7 +50,7 @@ select{display:block;margin-top:4px;min-height:44px;min-width:190px;padding:8px 
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th,td{padding:8px 14px;text-align:right;border-bottom:1px solid var(--border)}
 th{color:var(--text);font-size:14px;line-height:1.3;vertical-align:bottom}
-th:first-child,td:first-child{text-align:left}
+th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--surface)}.utuh{white-space:nowrap}
 tfoot td{font-weight:700;color:var(--text);border-bottom:0}
 .pilih{font:inherit;font-weight:700;color:var(--primary-hover);background:none;border:0;padding:4px 0;min-height:32px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .ket{font-size:14px;max-width:75ch}
@@ -92,8 +92,8 @@ tfoot td{font-weight:700;color:var(--text);border-bottom:0}
     <p class="status" id="status" aria-live="polite"></p>
     <div class="unduh" id="unduh"></div>
     <h2 id="judul-tabel">Rekap per kecamatan</h2>
-    <p class="ket">Ketuk nama untuk melihatnya di peta. Perkiraan rumah hanya ditampilkan per kecamatan.</p>
-    <div class="gulir"><table><thead><tr><th scope="col" id="kolom">Kecamatan</th><th scope="col">Bangunan 30-400 m²</th><th scope="col" id="kolom-rumah">Perkiraan rumah</th><th scope="col">KK 2020</th></tr></thead><tbody id="tabel"></tbody><tfoot id="total"></tfoot></table></div>
+    <p class="ket">Ketuk nama untuk melihatnya di peta. Centang Kecil atau Besar di atas peta untuk menambah kolomnya. Perkiraan rumah hanya ditampilkan per kecamatan.</p>
+    <div class="gulir"><table><thead><tr><th scope="col" id="kolom">Kecamatan</th><th scope="col">Bangunan 30-400 m²</th><th scope="col" id="kolom-kecil" hidden>Kecil <span class="utuh">(&lt; 30 m²)</span></th><th scope="col" id="kolom-besar" hidden>Besar <span class="utuh">(&gt; 400 m²)</span></th><th scope="col" id="kolom-rumah">Perkiraan rumah</th><th scope="col">KK 2020</th></tr></thead><tbody id="tabel"></tbody><tfoot id="total"></tfoot></table></div>
     <h2>Cara membaca</h2>
     <ul class="ket" id="catatan">
     </ul>
@@ -101,6 +101,6 @@ tfoot td{font-weight:700;color:var(--text);border-bottom:0}
   </main>
 </div>
 <script src="../peta-jalan/vendor/leaflet.js"></script>
-<script type="module" src="app.mjs?v=4"></script>
+<script type="module" src="app.mjs?v=5"></script>
 </body>
 </html>

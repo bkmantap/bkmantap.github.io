@@ -244,8 +244,10 @@ function mulai({ titik, catatan, kec, rumah, desa, batas, batasKec }) {
     $('judul-tabel').textContent = perDesa ? `Rekap per desa, ${kec[k]}` : 'Rekap per kecamatan';
     $('kolom').textContent = perDesa ? 'Desa/kelurahan' : 'Kecamatan';
     $('kolom-rumah').hidden = perDesa;
+    // Kolom bangunan kecil dan besar mengikuti pilihan yang dicentang; perkiraan rumah tidak terpengaruh.
+    const tambahan = [['c-kecil', 'kolom-kecil', 3], ['c-besar', 'kolom-besar', 4]].filter(([c, th]) => { $(th).hidden = !$(c).checked; return $(c).checked; });
     const baris = perDesa ? desa.flatMap((x, j) => (x[1] === +k ? [[x[0], [j], () => pilihDesa(j)]] : [])) : kec.map((n, i) => [n, desa.flatMap((x, j) => (x[1] === i ? [j] : [])), () => pilihKec(i), rumah[i]]);
-    const kolom = (tr, isi, rmh) => { tr.append(sel(jumlah(isi, 2))); if (!perDesa) tr.append(sel(Math.round(rmh / 100) * 100)); tr.append(sel(jumlah(isi, 5))); return tr; };
+    const kolom = (tr, isi, rmh) => { tr.append(sel(jumlah(isi, 2)), ...tambahan.map((x) => sel(jumlah(isi, x[2])))); if (!perDesa) tr.append(sel(Math.round(rmh / 100) * 100)); tr.append(sel(jumlah(isi, 5))); return tr; };
     $('tabel').replaceChildren(...baris.map(([n, isi2, klik, rmh]) => {
       const tr = el('tr'), td = el('td'), t = el('button', n);
       t.type = 'button'; t.className = 'pilih'; t.onclick = () => { klik(); $('peta').scrollIntoView({ block: 'center' }); };
