@@ -4,7 +4,7 @@
   var SERVER = 'https://script.google.com/macros/s/AKfycbxNYi4QU_hW-1sqJ9BHIyZBIpM86zOVX7fRpj_fum2ORTrWacU3_eBl5OMPgO8HxEtY/exec';
   var CLIENT_ID = '591381393465-j76vreg0hd9gupap0hbg9h3249ou47sc.apps.googleusercontent.com';
   var alat = document.currentScript.getAttribute('data-alat');
-  var isi = document.querySelector('.isi'), kepala = document.querySelector('.atas');
+  var isi = document.querySelector('[data-isi]') || document.querySelector('.isi');
   var KUE = 'tiket_pendukung', gagal = 0, siapGoogle = false;
 
   function buat(tag, kelas, teks) {
@@ -24,32 +24,30 @@
     return (/Android|iPhone|iPad|Mobile/i.test(u) ? 'HP' : 'Komputer') + ' - ' + os + ' - ' + p;
   }
 
-  var gaya = buat('style');
-  gaya.textContent = '.gerbang{position:fixed;inset:0;z-index:5000;overflow:auto;display:flex;padding:20px 16px;background:var(--bg)}' +
-    '.gerbang>div{margin:auto;width:100%;max-width:420px;padding:28px 24px;text-align:center;background:var(--surface);border:1px solid var(--border);border-radius:16px}' +
-    '.gerbang h2{font-size:22px;margin:0 0 8px}.gerbang p{margin:0 0 16px}.gerbang .catatan{font-size:14px;margin:16px 0 0}' +
-    '.gerbang .google{display:flex;justify-content:center;min-height:44px;color-scheme:light}.gerbang .galat{color:var(--error);font-weight:600}' +
-    '.gerbang .btn{width:auto}.gerbang .kembali{display:inline-block;margin-top:8px;padding:10px;color:var(--primary-hover);font-weight:700}' +
-    '.pemakai{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;margin:-14px 0 14px;font-size:14px;overflow-wrap:anywhere}' +
-    '.pemakai button{font:inherit;font-weight:700;color:var(--primary-hover);background:none;border:0;padding:0;min-height:44px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}';
-  document.head.append(gaya);
-
-  var gerbang = buat('section', 'gerbang'), kotak = buat('div'), pesan = buat('p'), google = buat('div', 'google'), ulang = buat('button', 'btn', 'Coba lagi');
+  // Tampilannya ada di /gaya.css.
+  var gerbang = buat('section', 'gerbang-layar'), lebar = buat('div', 'isi sempit'), kotak = buat('div', 'card gerbang'), pesan = buat('p'), google = buat('div', 'google'), ulang = buat('button', 'btn', 'Coba lagi');
   gerbang.setAttribute('aria-label', 'Masuk dengan Google');
   pesan.setAttribute('aria-live', 'polite');
   ulang.type = 'button';
-  var kembali = buat('a', 'kembali', 'Kembali ke Pendukung');
+  var atas = buat('div', 'atas'), kembali = buat('a');
   kembali.href = '/pendukung/';
-  kotak.append(buat('h2', '', 'Masuk dengan Google'), pesan, google, ulang,
-    buat('p', 'catatan', 'Hanya untuk mencatat siapa yang memakai alat ini: nama, email, waktu, dan jenis perangkat. Tidak perlu akun BK Mantap. Catatan dihapus setelah 1 tahun.'), kembali);
-  gerbang.append(kotak);
+  kembali.innerHTML = '<svg class="ik" aria-hidden="true"><use href="/ikon.svg#back"/></svg>Pendukung';
+  atas.append(kembali);
+  var judul = buat('div', 'judul'), nama = buat('h2', '', document.title.replace(' - BK Mantap', ''));
+  nama.style.cssText = 'font-size:32px;line-height:40px';
+  judul.append(nama, buat('p', 'redup', 'Masuk dengan akun Google untuk membuka alat ini.'));
+  kotak.append(pesan, google, ulang,
+    buat('p', 'kecil', 'Hanya untuk mencatat siapa yang memakai alat ini: nama, email, waktu, dan jenis perangkat. Tidak perlu akun BK Mantap. Catatan dihapus setelah 1 tahun.'));
+  lebar.append(atas, judul, kotak);
+  gerbang.append(lebar);
   document.body.append(gerbang);
 
-  var pemakai = buat('div', 'pemakai'), siapa = buat('span'), ganti = buat('button', '', 'Ganti akun');
+  var pemakai = buat('div', 'pemakai'), siapa = buat('span'), ganti = buat('button', 'tautan', 'Ganti akun');
   ganti.type = 'button';
   pemakai.hidden = true;
   pemakai.append(siapa, ganti);
-  kepala.after(pemakai);
+  // Halaman peta menaruh keterangan akun di panel rekap, halaman lain di bawah isinya.
+  (document.getElementById('tempat-akun') || isi).append(pemakai);
 
   function tampil(teks, galat, tombol) {
     gerbang.hidden = false;

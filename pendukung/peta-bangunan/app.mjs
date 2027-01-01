@@ -1,5 +1,6 @@
 // Data di folder data/ terenkripsi (AES-GCM). Kuncinya hanya diberikan server penjaga kepada akun yang terdaftar.
 // Daftar akun ada di Apps Script, bukan di sini.
+import { latarPeta, tepi, ringkas, rincian, tutupRincian, tutup, pencarian } from '../peta-ui.mjs?v=1';
 const PENJAGA = 'https://script.google.com/macros/s/AKfycbwF9sK1od0f14RCtWMNZQGX_Ha9L0JfFYOn5xjPHl52E9IywQoxsmEd59vs_deBif-Beg/exec';
 const CLIENT_ID = '591381393465-j76vreg0hd9gupap0hbg9h3249ou47sc.apps.googleusercontent.com';
 const L = window.L;
@@ -10,7 +11,7 @@ let kunci, siapGoogle = false;
 
 function tampil(teks, { galat = false, google = false, ulang } = {}) {
   $('pesan').textContent = teks;
-  $('pesan').className = galat ? 'buruk' : '';
+  $('pesan').className = galat ? 'galat' : '';
   $('google').hidden = !google;
   $('ulang').hidden = !ulang;
   $('ulang').onclick = ulang || null;
@@ -76,14 +77,12 @@ const bidang = (g, gaya) => L.polygon(g.map((p) => p.map(garis)), gaya);
 const ZOOM_GARIS = 14;
 
 function mulai({ titik, catatan, kec, rumah, desa, batas, batasKec }) {
-  const peta = L.map('peta', { renderer: L.canvas({ padding: 0.3, tolerance: 4 }), maxZoom: 20 }).setView([-7.15, 112.55], 10);
+  const peta = L.map('peta', { renderer: L.canvas({ padding: 0.3, tolerance: 4 }), maxZoom: 20, zoomControl: false }).setView([-7.15, 112.55], 10);
   peta.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
   const citra = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, maxNativeZoom: 18, attribution: 'Citra: Esri, Maxar, Earthstar Geographics' });
   const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 20, maxNativeZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' });
-  citra.addTo(peta);
+  latarPeta(peta, citra, osm);
   peta.attributionControl.addAttribution('Bangunan: Google Open Buildings');
-  L.control.layers({ 'Citra satelit': citra, 'Peta jalan': osm }).addTo(peta);
-  L.control.scale({ imperial: false }).addTo(peta);
 
   // desa: [nama, kecamatan, bangunan 30-400 m2, di bawah 30 m2, di atas 400 m2, KK 2020]
   const KELAS = [[500, '#FFF3B0', 'Di bawah 500'], [1000, '#FDC75B', '500-999'], [2000, '#F58B3C', '1.000-1.999'], [4000, '#D1495B', '2.000-3.999'], [Infinity, '#7A1F5C', '4.000 atau lebih']];
@@ -187,17 +186,17 @@ function mulai({ titik, catatan, kec, rumah, desa, batas, batasKec }) {
     }
     if (dekatnya) {
       const [kena, j] = dekatnya;
-      const w = el('div'), m = el('a', 'Buka di Google Maps');
+      const m = el('a', 'Buka di Google Maps');
       m.href = `https://www.google.com/maps/search/?api=1&query=${e.latlng.lat.toFixed(6)},${e.latlng.lng.toFixed(6)}`; m.target = '_blank'; m.rel = 'noopener';
-      w.append(el('b', 'Bangunan'), el('br'), `Luas atap sekitar ${angka(kena.luas)} m²`, el('br'), tempat(j), el('br'), m);
-      return L.popup().setLatLng(e.latlng).setContent(w).openOn(peta);
+      m.className = 'btn penuh';
+      return rincian(e.latlng, 'Bangunan', [['Lokasi', tempat(j)], ['Luas atap sekitar', `${angka(kena.luas)} m²`], m]);
     }
   });
 
-  // Petunjuk di dalam peta mengikuti tingkat zoom.
-  const petunjuk = L.control({ position: 'bottomleft' }), teksPetunjuk = el('span'), dekat = el('button', 'Lihat rumah dari dekat');
-  petunjuk.onAdd = () => { const w = el('div'); w.className = 'petunjuk'; dekat.type = 'button'; w.append(teksPetunjuk, dekat); L.DomEvent.disableClickPropagation(w); return w; };
-  petunjuk.addTo(peta);
+  // Petunjuk di kartu bawah mengikuti tingkat zoom.
+  const petunjuk = el('div'), teksPetunjuk = el('p'), dekat = el('button', 'Lihat rumah dari dekat');
+  dekat.type = 'button'; dekat.className = 'tautan'; teksPetunjuk.className = 'kecil redup';
+  petunjuk.style.padding = '0 8px'; petunjuk.append(teksPetunjuk, dekat); $('kartu').append(petunjuk);
   function segarkan() {
     const jauh = peta.getZoom() < ZOOM_GARIS, berwarna = $('c-warna').checked;
     const tebal = peta.getZoom() < 12;
@@ -228,7 +227,7 @@ function mulai({ titik, catatan, kec, rumah, desa, batas, batasKec }) {
   function gambar() {
     const k = $('kec').value, d = $('desa').value;
     const cocok = (j) => (d !== '' ? +d === j : k === '' || desa[j][1] === +k);
-    peta.closePopup();
+    tutupRincian();
     gDesa.clearLayers();
     const isi = $('c-warna').checked && d === '' ? 0.55 : 0;
     lDesa.forEach((x, j) => { if (cocok(j)) gDesa.addLayer(x.setStyle({ weight: d !== '' ? 3.5 : k !== '' ? 1.2 : 0.6, opacity: d !== '' ? 0.9 : k !== '' || isi ? 0.7 : 0.35, fillOpacity: isi })); });
@@ -238,8 +237,8 @@ function mulai({ titik, catatan, kec, rumah, desa, batas, batasKec }) {
 
     const js = desa.flatMap((_, j) => (cocok(j) ? [j] : []));
     const r = d !== '' ? null : k !== '' ? rumah[k] : rumah.reduce((a, b) => a + b, 0);
-    $('status').textContent = `${d !== '' ? tempat(+d) : k !== '' ? `Kecamatan ${kec[k]}` : 'Semua kecamatan'}: ${angka(jumlah(js, 2))} bangunan 30-400 m²` +
-      (r === null ? `, ${angka(jumlah(js, 3))} lebih kecil dan ${angka(jumlah(js, 4))} lebih besar.` : `, perkiraan ${angka(Math.round(r / 100) * 100)} rumah${$('c-kecil').checked ? `, ${angka(jumlah(js, 3))} bangunan lebih kecil` : ''}${$('c-besar').checked ? `, ${angka(jumlah(js, 4))} bangunan lebih besar` : ''}.`);
+    ringkas(d !== '' ? tempat(+d) : k !== '' ? `Kecamatan ${kec[k]}` : 'Semua kecamatan', `${angka(jumlah(js, 2))} bangunan 30-400 m²` +
+      (r === null ? `, ${angka(jumlah(js, 3))} lebih kecil dan ${angka(jumlah(js, 4))} lebih besar.` : `, perkiraan ${angka(Math.round(r / 100) * 100)} rumah${$('c-kecil').checked ? `, ${angka(jumlah(js, 3))} bangunan lebih kecil` : ''}${$('c-besar').checked ? `, ${angka(jumlah(js, 4))} bangunan lebih besar` : ''}.`));
     const perDesa = k !== '';
     $('judul-tabel').textContent = perDesa ? `Rekap per desa, ${kec[k]}` : 'Rekap per kecamatan';
     $('kolom').textContent = perDesa ? 'Desa/kelurahan' : 'Kecamatan';
@@ -250,7 +249,7 @@ function mulai({ titik, catatan, kec, rumah, desa, batas, batasKec }) {
     const kolom = (tr, isi, rmh) => { tr.append(sel(jumlah(isi, 2)), ...tambahan.map((x) => sel(jumlah(isi, x[2])))); if (!perDesa) tr.append(sel(Math.round(rmh / 100) * 100)); tr.append(sel(jumlah(isi, 5))); return tr; };
     $('tabel').replaceChildren(...baris.map(([n, isi2, klik, rmh]) => {
       const tr = el('tr'), td = el('td'), t = el('button', n);
-      t.type = 'button'; t.className = 'pilih'; t.onclick = () => { klik(); $('peta').scrollIntoView({ block: 'center' }); };
+      t.type = 'button'; t.className = 'pilih'; t.onclick = () => { tutup(); klik(); };
       td.append(t); tr.append(td); return kolom(tr, isi2, rmh);
     }));
     const tt = el('tr'); tt.append(el('td', 'Jumlah'));
@@ -266,7 +265,7 @@ function mulai({ titik, catatan, kec, rumah, desa, batas, batasKec }) {
     const k = $('kec').value, d = $('desa').value;
     // Desa yang luas dibuka di permukimannya, supaya garis bangunan langsung terlihat.
     if (d !== '' && peta.getBoundsZoom(lDesa[d].getBounds()) < ZOOM_GARIS) return keBangunan(+d, ZOOM_GARIS);
-    peta.fitBounds(d !== '' ? lDesa[d].getBounds() : k !== '' ? lKec[k].getBounds() : semua, { paddingTopLeft: [12, 12], paddingBottomRight: [12, peta.getSize().x < 600 ? petunjuk.getContainer().offsetHeight + 44 : 12], animate: false });
+    peta.fitBounds(d !== '' ? lDesa[d].getBounds() : k !== '' ? lKec[k].getBounds() : semua, { ...tepi(), animate: false });
   }
   // Garis dilepas dulu dan dipasang lagi setelah peta pindah, jadi hanya digambar sekali di tempat baru.
   // Jangan pakai lGaris.redraw(): ia mengabaikan minZoom, sehingga data semua desa ikut terunduh saat peta masih jauh.
@@ -299,6 +298,10 @@ function mulai({ titik, catatan, kec, rumah, desa, batas, batasKec }) {
   }
   $('catatan').append(...catatan.map(([tebal, teks]) => { const li = el('li'); if (tebal) li.append(el('b', tebal), ' '); li.append(teks); return li; }));
   isiDesa(); tampilkan();
+  pencarian([
+    ...kec.map((n, i) => ({ nama: n, ket: 'Kecamatan', pilih: () => pilihKec(i) })),
+    ...desa.map((x, j) => ({ nama: x[0], ket: `Desa/kelurahan, ${kec[x[1]]}`, pilih: () => pilihDesa(j) })),
+  ]);
 }
 
 mintaLogin();

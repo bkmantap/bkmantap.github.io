@@ -1,5 +1,6 @@
 // Data di folder data/ terenkripsi (AES-GCM). Kuncinya hanya diberikan server penjaga kepada akun yang terdaftar.
 // Daftar akun ada di Apps Script, bukan di sini.
+import { latarPeta, tepi, ringkas, rincian, tutupRincian, tutup, pencarian } from '../peta-ui.mjs?v=1';
 const PENJAGA = 'https://script.google.com/macros/s/AKfycbyFbCvc0r4U0oy9jHkBxGlh59PPJGOwFGTNMxcPswYyJqihjwKfItx5jKl-HLbfFF4kKg/exec';
 const CLIENT_ID = '591381393465-j76vreg0hd9gupap0hbg9h3249ou47sc.apps.googleusercontent.com';
 const L = window.L;
@@ -10,7 +11,7 @@ let kunci, siapGoogle = false;
 
 function tampil(teks, { galat = false, google = false, ulang } = {}) {
   $('pesan').textContent = teks;
-  $('pesan').className = galat ? 'buruk' : '';
+  $('pesan').className = galat ? 'galat' : '';
   $('google').hidden = !google;
   $('ulang').hidden = !ulang;
   $('ulang').onclick = ulang || null;
@@ -70,13 +71,11 @@ function garis(d) {
 const bidang = (g, gaya) => L.polygon(g.map((p) => p.map(garis)), gaya);
 
 function mulai({ kec, desa, batas, batasKec, banjir, elevasi }) {
-  const peta = L.map('peta', { renderer: L.canvas({ padding: 0.3, tolerance: 6 }), maxZoom: 19 }).setView([-7.15, 112.55], 10);
+  const peta = L.map('peta', { renderer: L.canvas({ padding: 0.3, tolerance: 6 }), maxZoom: 19, zoomControl: false }).setView([-7.15, 112.55], 10);
   peta.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
   const citra = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Citra: Esri, Maxar, Earthstar Geographics' });
   const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' });
-  citra.addTo(peta);
-  L.control.layers({ 'Citra satelit': citra, 'Peta jalan': osm }).addTo(peta);
-  L.control.scale({ imperial: false }).addTo(peta);
+  latarPeta(peta, citra, osm);
 
   const png = new Blob([Uint8Array.from(atob(elevasi.png), (c) => c.charCodeAt(0))], { type: 'image/png' });
   const lElevasi = L.imageOverlay(URL.createObjectURL(png), elevasi.batas, { opacity: 0.6 });
@@ -84,18 +83,16 @@ function mulai({ kec, desa, batas, batasKec, banjir, elevasi }) {
   const ha = (n) => (n === null ? '-' : `${angka(n)} ha`);
   function popup(e, judul, baris) {
     L.DomEvent.stopPropagation(e);
-    const w = el('div'); w.append(el('b', judul));
-    for (const b of baris) w.append(el('br'), b);
-    L.popup().setLatLng(e.latlng).setContent(w).openOn(peta);
+    rincian(e.latlng, judul, baris);
   }
 
   const lDesa = batas.map((b, j) => bidang(b, { color: '#fff', weight: 0.6, opacity: 0.7, fillOpacity: 0 }).on('click', (e) => {
     const [, , el0, rendah, bj, kali] = desa[j];
-    popup(e, tempat(j), [`Elevasi tengah: ${el0 === null ? '-' : `${angka(el0)} m`}, daratan 3 m atau kurang: ${ha(rendah)}`,
-      bj === null ? 'Genangan: tidak dianalisis' : `Pernah tergenang: ${ha(bj)}, pada ${kali} dari 5 tanggal`]);
+    popup(e, tempat(j), [['Elevasi tengah', el0 === null ? '-' : `${angka(el0)} m`], ['Daratan 3 m atau kurang', ha(rendah)],
+      ['Pernah tergenang', bj === null ? 'Tidak dianalisis' : ha(bj)], ...(bj === null ? [] : [['Terlihat pada', `${kali} dari 5 tanggal`]])]);
   }));
   const lKec = batasKec.map((b) => bidang(b, { color: '#fff', weight: 1.8, fill: false, interactive: false }));
-  const lBanjir = banjir.map(([j, kali, luas, g]) => bidang(g, { color: kali > 1 ? '#0B3FA8' : '#23B5E8', weight: 1.5, fillOpacity: 0.6 }).on('click', (e) => popup(e, 'Genangan', [tempat(j), `Tergenang pada ${kali} dari 5 tanggal, luas ${angka(luas, 2)} ha`])));
+  const lBanjir = banjir.map(([j, kali, luas, g]) => bidang(g, { color: kali > 1 ? '#0B3FA8' : '#23B5E8', weight: 1.5, fillOpacity: 0.6 }).on('click', (e) => popup(e, 'Genangan', [['Lokasi', tempat(j)], ['Tergenang pada', `${kali} dari 5 tanggal`], ['Luas', `${angka(luas, 2)} ha`]])));
   const gDesa = L.layerGroup().addTo(peta), gKec = L.layerGroup(lKec).addTo(peta), gBanjir = L.layerGroup().addTo(peta);
   const semua = L.featureGroup(lKec.filter((_, i) => !['Sangkapura', 'Tambak'].includes(kec[i]))).getBounds();
 
@@ -109,7 +106,7 @@ function mulai({ kec, desa, batas, batasKec, banjir, elevasi }) {
   function gambar() {
     const k = $('kec').value, d = $('desa').value;
     const cocok = (j) => (d !== '' ? +d === j : k === '' || desa[j][1] === +k);
-    peta.closePopup();
+    tutupRincian();
     gDesa.clearLayers(); gBanjir.clearLayers();
     lDesa.forEach((x, j) => { if (cocok(j)) gDesa.addLayer(x.setStyle({ weight: d !== '' ? 3.5 : k !== '' ? 1.2 : 0.6 })); });
     if ($('c-banjir').checked) lBanjir.forEach((x, i) => { if (cocok(banjir[i][0])) gBanjir.addLayer(x); });
@@ -119,14 +116,14 @@ function mulai({ kec, desa, batas, batasKec, banjir, elevasi }) {
 
     const js = desa.flatMap((_, j) => (cocok(j) ? [j] : []));
     const b = jumlah(js, 4);
-    $('status').textContent = `${d !== '' ? tempat(+d) : k !== '' ? `Kecamatan ${kec[k]}` : 'Semua kecamatan'}: ` + (b === null ? 'genangan tidak dianalisis.' : `${angka(b)} ha pernah tergenang menurut radar.`);
+    ringkas(d !== '' ? tempat(+d) : k !== '' ? `Kecamatan ${kec[k]}` : 'Semua kecamatan', b === null ? 'Genangan tidak dianalisis' : `${angka(b)} ha pernah tergenang menurut radar`);
     const perDesa = k !== '';
     $('judul-tabel').textContent = perDesa ? `Rekap per desa, ${kec[k]}` : 'Rekap per kecamatan';
     $('kolom').textContent = perDesa ? 'Desa/kelurahan' : 'Kecamatan';
     const baris = perDesa ? desa.flatMap((x, j) => (x[1] === +k ? [[x[0], [j], () => pilihDesa(j)]] : [])) : kec.map((n, i) => [n, desa.flatMap((x, j) => (x[1] === i ? [j] : [])), () => pilihKec(i)]);
     $('tabel').replaceChildren(...baris.map(([n, isi, klik]) => {
       const tr = el('tr'), td = el('td'), t = el('button', n);
-      t.type = 'button'; t.className = 'pilih'; t.onclick = () => { klik(); $('peta').scrollIntoView({ block: 'center' }); };
+      t.type = 'button'; t.className = 'pilih'; t.onclick = () => { tutup(); klik(); };
       td.append(t); tr.append(td, ...KOLOM.map((i) => sel(jumlah(isi, i)))); return tr;
     }));
     const tt = el('tr'), sj = baris.flatMap((x) => x[1]);
@@ -139,7 +136,7 @@ function mulai({ kec, desa, batas, batasKec, banjir, elevasi }) {
   }
   function fokus() {
     const k = $('kec').value, d = $('desa').value;
-    peta.fitBounds(d !== '' ? lDesa[d].getBounds() : k !== '' ? lKec[k].getBounds() : semua, { padding: [12, 12], animate: false });
+    peta.fitBounds(d !== '' ? lDesa[d].getBounds() : k !== '' ? lKec[k].getBounds() : semua, { ...tepi(), animate: false });
   }
   function pilihKec(k) { $('kec').value = k; isiDesa(); gambar(); fokus(); }
   function pilihDesa(j) { $('kec').value = desa[j][1]; isiDesa(); $('desa').value = j; gambar(); fokus(); }
@@ -162,6 +159,10 @@ function mulai({ kec, desa, batas, batasKec, banjir, elevasi }) {
     $('unduh').append(b);
   }
   isiDesa(); gambar(); fokus();
+  pencarian([
+    ...kec.map((n, i) => ({ nama: n, ket: 'Kecamatan', pilih: () => pilihKec(i) })),
+    ...desa.map((x, j) => ({ nama: x[0], ket: `Desa/kelurahan, ${kec[x[1]]}`, pilih: () => pilihDesa(j) })),
+  ]);
 }
 
 mintaLogin();
