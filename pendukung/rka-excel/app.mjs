@@ -50,7 +50,7 @@ function tampilkan(kartu, rka, hasil) {
     const box = el('div', 'cek'); box.append(el('h3', '', 'Perlu dicek di RKA'));
     const ul = el('ul'); cek.forEach((c) => ul.append(el('li', '', c))); box.append(ul); kartu.append(box);
   }
-  const t = el('button', 'btn btn-primary', 'Unduh Excel'); t.type = 'button'; t.addEventListener('click', () => unduh(hasil));
+  const t = el('button', 'btn btn-utama penuh', 'Unduh Excel'); t.type = 'button'; t.addEventListener('click', () => unduh(hasil));
   kartu.append(t);
 }
 

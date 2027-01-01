@@ -1,3 +1,4 @@
+import { latarPeta, tepi, ringkas, rincian, tutupRincian, tutup, pencarian } from '../peta-ui.mjs?v=1';
 const L = window.L;
 const $ = (id) => document.getElementById(id);
 const el = (tag, teks) => { const e = document.createElement(tag); if (teks !== undefined) e.textContent = teks; return e; };
@@ -29,13 +30,11 @@ function buka(d) {
 }
 
 const kanvas = L.canvas({ padding: 0.3, tolerance: 8 });
-const peta = L.map('peta', { renderer: kanvas, zoomControl: true, maxZoom: 19 }).setView([-7.15, 112.55], 10);
+const peta = L.map('peta', { renderer: kanvas, zoomControl: false, maxZoom: 19 }).setView([-7.15, 112.55], 10);
 peta.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a>');
 const citra = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Citra: Esri, Maxar, Earthstar Geographics' });
 const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' });
-citra.addTo(peta);
-L.control.layers({ 'Citra satelit': citra, 'Peta jalan': osm }).addTo(peta);
-L.control.scale({ imperial: false }).addTo(peta);
+latarPeta(peta, citra, osm);
 
 const ambil = async (n) => { const r = await fetch(`data/${n}.json?v=4`); if (!r.ok) throw new Error(n); return r.json(); };
 
@@ -44,8 +43,7 @@ try {
   mulai(kec, wilayah, survei, resmi, satelit);
 } catch (e) {
   console.error(e);
-  $('status').textContent = 'Data jalan gagal dimuat. Periksa koneksi, lalu muat ulang halaman.';
-  $('status').classList.add('buruk');
+  ringkas('Peta Jalan Gresik', 'Data jalan gagal dimuat. Periksa koneksi, lalu muat ulang halaman.', true);
 }
 
 function mulai({ status, info, batas }, { desa, batas: batasDesa }, survei, resmi, satelit) {
@@ -81,15 +79,16 @@ function mulai({ status, info, batas }, { desa, batas: batasDesa }, survei, resm
 
   function bukaInfo(e) {
     const [k, d, nama, m, lebar, p, q, th, st] = e.target.r;
-    const baris = [`${desa[d][0]}, ${info[k].n}`, `Status: ${status[st]}`, `Panjang ${angka(m, 0)} m` + (lebar ? `, lebar ${angka(lebar)} m` : ''),
-      `Perkerasan: ${rapi(survei.perkerasan[p])}`, `Kondisi: ${rapi(survei.kondisi[q])}`];
-    if (th) baris.push(`Tahun data: ${th}`);
+    const baris = [['Lokasi', `${desa[d][0]}, ${info[k].n}`], ['Status', status[st]], ['Panjang', `${angka(m, 0)} m`]];
+    if (lebar) baris.push(['Lebar', `${angka(lebar)} m`]);
+    baris.push(['Perkerasan', rapi(survei.perkerasan[p])], ['Kondisi', rapi(survei.kondisi[q])]);
+    if (th) baris.push(['Tahun data', String(th)]);
     popup(e, nama || 'Ruas tanpa nama', baris);
   }
 
   function bukaResmi(e) {
     const [nama, no, st, fungsi, m, tabel, cek] = e.target.jalan;
-    const baris = [tempat(e.target.desa), `Status: ${status[st]}`, `Nomor ruas ${no}, fungsi ${fungsi}`, `Panjang seluruh ruas ${angka(m, 0)} m`];
+    const baris = [['Lokasi', tempat(e.target.desa)], ['Status', status[st]], ['Nomor ruas', String(no)], ['Fungsi', String(fungsi)], ['Panjang seluruh ruas', `${angka(m, 0)} m`]];
     if (cek === 1) baris.push(`Perlu dicek: di tabel tertulis ${angka(tabel, 0)} m, nama atau nomornya mungkin tertukar.`);
     if (cek === 2) baris.push('Perlu dicek: garisnya bertumpuk dengan ruas lain.');
     popup(e, nama || 'Ruas tanpa nama', baris);
@@ -98,9 +97,8 @@ function mulai({ status, info, batas }, { desa, batas: batasDesa }, survei, resm
   const tempat = (d) => `${desa[d][0]}, ${info[desa[d][1]].n}`;
 
   function popup(e, judul, baris) {
-    const w = el('div'); w.append(el('b', judul));
-    for (const b of baris) w.append(el('br'), b);
-    L.popup().setLatLng(e.latlng).setContent(w).openOn(peta);
+    L.DomEvent.stopPropagation(e);
+    rincian(e.latlng, judul, baris);
   }
 
   const jumlah = (a) => a.reduce((t, x) => t + x, 0);
@@ -133,7 +131,7 @@ function mulai({ status, info, batas }, { desa, batas: batasDesa }, survei, resm
 
     const a = d !== '' ? tempat(d) : k !== '' ? `Kecamatan ${info[k].n}` : 'Semua kecamatan';
     const aktif = gol.filter((x) => x.tampil), total = jumlah(km), tampil = jumlah(km.filter((_, i) => gol[i].tampil));
-    $('status').textContent = `${a}: ${angka(total)} km jalan terdata` + (aktif.length < gol.length ? ` (${angka(tampil)} km sesuai filter)` : '') + `, ${angka(jumlah(kmBelum.filter((_, i) => BELUM[i].survei)))} km belum terdata.`;
+    ringkas(a, `${angka(total)} km terdata` + (aktif.length < gol.length ? ` (${angka(tampil)} km sesuai filter)` : '') + `, ${angka(jumlah(kmBelum.filter((_, i) => BELUM[i].survei)))} km belum terdata`);
     const judul = $('warna').selectedOptions[0].textContent.toLowerCase();
     $('judul-status').textContent = `Panjang menurut ${judul}, ${d !== '' ? desa[d][0] : k !== '' ? info[k].n : 'semua kecamatan'}`;
     $('kolom-status').textContent = $('warna').selectedOptions[0].textContent;
@@ -148,9 +146,9 @@ function mulai({ status, info, batas }, { desa, batas: batasDesa }, survei, resm
   const kotak = (gol) => gol.map((x) => {
     const l = el('label'), c = el('input'), i = el('i');
     c.type = 'checkbox'; c.checked = x.tampil; i.style.background = x.w; x.km = el('small');
-    c.onchange = () => { x.tampil = c.checked; peta.closePopup(); gambar(); };
+    c.onchange = () => { x.tampil = c.checked; gambar(); };
     const s = el('span', x.n); s.append(' ', x.km);
-    l.append(c, i, s);
+    l.append(i, s, c);
     return l;
   });
 
@@ -169,8 +167,8 @@ function mulai({ status, info, batas }, { desa, batas: batasDesa }, survei, resm
 
   function fokus() {
     const k = $('kec').value, d = $('desa').value;
-    peta.closePopup();
-    peta.fitBounds(d !== '' ? lDesa[d].getBounds() : k !== '' ? lBatas[k].getBounds() : semua, { padding: [12, 12], animate: false });
+    tutupRincian();
+    peta.fitBounds(d !== '' ? lDesa[d].getBounds() : k !== '' ? lBatas[k].getBounds() : semua, { ...tepi(), animate: false });
   }
   const pilihKec = (k) => { $('kec').value = k; isiDesa(); gambar(); fokus(); };
 
@@ -178,7 +176,7 @@ function mulai({ status, info, batas }, { desa, batas: batasDesa }, survei, resm
     const o = el('option', x.n); o.value = j; $('kec').append(o);
     const tr = el('tr'), td = el('td'), b = el('button', x.n);
     b.type = 'button'; b.className = 'pilih';
-    b.onclick = () => { pilihKec(j); $('peta').scrollIntoView({ block: 'center' }); };
+    b.onclick = () => { tutup(); pilihKec(j); };
     td.append(b);
     tr.append(td, el('td', angka(jumlah(x.status))), el('td', angka(x.satelit)), el('td', `${x.cakup}%`));
     $('tabel').append(tr);
@@ -192,16 +190,16 @@ function mulai({ status, info, batas }, { desa, batas: batasDesa }, survei, resm
     if (d !== '' && $('kec').value === '') { $('kec').value = desa[d][1]; isiDesa(); $('desa').value = d; }
     gambar(); fokus();
   };
-  $('warna').onchange = () => { peta.closePopup(); susunFilter(); gambar(); };
+  $('warna').onchange = () => { susunFilter(); gambar(); };
   $('semua').onclick = () => {
     const gol = golongan[$('warna').value], penuh = gol.every((x) => x.tampil);
     for (const x of gol) x.tampil = !penuh;
-    peta.closePopup(); susunFilter(); gambar();
+    susunFilter(); gambar();
   };
   $('c-terdata').onchange = $('c-satelit').onchange = gambar;
 
   let titik;
-  $('lokasi').onclick = () => { $('status').textContent = 'Mencari lokasi Anda...'; peta.locate({ setView: true, maxZoom: 17, enableHighAccuracy: true }); };
+  $('lokasi').onclick = () => { tutupRincian(); $('status').textContent = 'Mencari lokasi Anda...'; peta.locate({ setView: true, maxZoom: 17, enableHighAccuracy: true }); };
   peta.on('locationfound', (e) => {
     titik?.remove();
     titik = L.circleMarker(e.latlng, { radius: 8, color: '#fff', weight: 3, fillColor: '#00A5C8', fillOpacity: 1 }).addTo(peta);
@@ -211,4 +209,24 @@ function mulai({ status, info, batas }, { desa, batas: batasDesa }, survei, resm
 
   $('filter-belum').replaceChildren(...kotak(BELUM));
   isiDesa(); susunFilter(); gambar(); fokus();
+
+  // Pencarian: kecamatan, desa, lalu nama ruas. Ruas yang terpotong batas desa cukup muncul sekali.
+  const pilihDesa = (j) => { $('kec').value = desa[j][1]; isiDesa(); $('desa').value = j; gambar(); fokus(); };
+  const daftarRuas = new Map();
+  for (const { g, desa: d } of ruas) {
+    const nama = g.r ? g.r[2] : g.jalan[0], kunci = g.r ? `${nama}|${d}` : `resmi|${nama}|${g.jalan[1]}`;
+    if (!nama) continue;
+    if (!daftarRuas.has(kunci)) daftarRuas.set(kunci, { nama, ket: g.r ? `Ruas, ${tempat(d)}` : `Ruas ${status[g.jalan[2]]}, nomor ${g.jalan[1]}`, garis: [] });
+    daftarRuas.get(kunci).garis.push(g);
+  }
+  pencarian([
+    ...info.map((x, j) => ({ nama: x.n, ket: 'Kecamatan', pilih: () => pilihKec(j) })),
+    ...desa.map((x, j) => ({ nama: x[0], ket: `Desa/kelurahan, ${info[x[1]].n}`, pilih: () => pilihDesa(j) })),
+    ...[...daftarRuas.values()].map((x) => ({ nama: x.nama, ket: x.ket, pilih: () => {
+      const g = x.garis[0], t = g.getLatLngs(), latlng = t[t.length >> 1];
+      $('kec').value = ''; isiDesa(); $('c-terdata').checked = true; gambar();
+      peta.fitBounds(L.featureGroup(x.garis).getBounds(), { ...tepi(), maxZoom: 17, animate: false });
+      (g.r ? bukaInfo : bukaResmi)({ target: g, latlng });
+    } })),
+  ]);
 }
